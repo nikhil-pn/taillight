@@ -81,7 +81,7 @@ export async function submitReceipt(base64: string): Promise<{ signature: string
       // kit errors carry an encoded code, not the RPC text, so check the payer's balance to tell the cases apart.
       const lamports = await rpc.getBalance(payer.address).send().then((r) => r.value).catch(() => null)
       if (lamports === BigInt(0) || /insufficient|no record of a prior credit|AccountNotFound/i.test(detail))
-        throw new HttpError(503, "Taillight's devnet fee payer is out of SOL, so the signed receipt could not be written. The ride itself still runs.")
+        throw new HttpError(503, "Taillight's devnet fee payer is out of SOL, so the signed receipt could not be written.")
       throw new HttpError(502, `devnet rejected the receipt: ${detail.slice(0, 200)}`)
     })
   // Wait up to ~20 s for confirmation; the caller can still check the explorer if this times out.
