@@ -25,7 +25,7 @@ export default function Exit() {
   const snap = useQuery({
     queryKey: ['snapshot', ride?.token, ride?.pool, ride?.size],
     queryFn: () => api.snapshot(ride!.token, ride!.pool, ride!.size),
-    enabled: !!ride && !done,
+    enabled: !!ride && !done && !ride.replay,
     refetchInterval: 15_000,
   })
 
@@ -38,11 +38,29 @@ export default function Exit() {
       </View>
     )
 
-  const s = snap.data
+  // A replay has no live pool to ask: use what the service last played back.
+  const s = ride.replay ? (live?.last as typeof snap.data) : snap.data
   const pnl = s ? (s.priceUsd / ride.entryPriceUsd - 1) * 100 : null
   const busy = step === 'building' || step === 'signing' || step === 'landing'
 
+  async function endReplay() {
+    TaillightLive.stop()
+    const last = live?.last
+    const ended: Ride = {
+      ...ride!,
+      endedAt: Date.now(),
+      exitPriceUsd: last?.priceUsd,
+      exitUsd: last?.exitUsd,
+      pnlPct: last?.pnlPct,
+      exitReceipt: null,
+      alarms: (live?.fired ?? []).map((a) => ({ kind: a.kind, at: a.at, pnlPct: a.pnlPct })),
+    }
+    await saveRide(ended)
+    setDone(ended)
+  }
+
   async function exit() {
+    if (ride!.replay) return endReplay()
     setError(null)
     try {
       const r = await sign(
@@ -120,21 +138,23 @@ export default function Exit() {
         )}
       </View>
 
-      <JupiterSell ride={ride} estimateUsd={s?.exitUsd ?? null} sold={swap} onSold={setSwap} />
+      {ride.replay ? null : <JupiterSell ride={ride} estimateUsd={s?.exitUsd ?? null} sold={swap} onSold={setSwap} />}
 
-      <View style={[appStyles.card, { backgroundColor: colors.cardHigh }]}>
-        <Text style={appStyles.label}>What signing does</Text>
-        <Text style={appStyles.muted}>
-          Closes the ride and writes an end receipt to Solana devnet: the CoinGecko exit price, your result and the
-          estimate. Taillight pays the fee. Selling is the separate step above: a real Jupiter swap on mainnet that only
-          your wallet can sign.
-        </Text>
-      </View>
+      {ride.replay ? null : (
+        <View style={[appStyles.card, { backgroundColor: colors.cardHigh }]}>
+          <Text style={appStyles.label}>What signing does</Text>
+          <Text style={appStyles.muted}>
+            Closes the ride and writes an end receipt to Solana devnet: the CoinGecko exit price, your result and the
+            estimate. Taillight pays the fee. Selling is the separate step above: a real Jupiter swap on mainnet that
+            only your wallet can sign.
+          </Text>
+        </View>
+      )}
 
       {error ? <Text style={appStyles.textDanger}>{error}</Text> : null}
       <Pressable
-        style={[appStyles.button, { opacity: busy || !account ? 0.6 : 1 }]}
-        disabled={busy || !account}
+        style={[appStyles.button, { opacity: busy || (!account && !ride.replay) ? 0.6 : 1 }]}
+        disabled={busy || (!account && !ride.replay)}
         onPress={exit}
         testID="sign-exit"
       >
@@ -145,9 +165,11 @@ export default function Exit() {
               ? 'Approve in your wallet…'
               : step === 'landing'
                 ? 'Writing receipt to devnet…'
-                : account
-                  ? 'End ride · sign receipt'
-                  : 'Connect a wallet first'}
+                : ride.replay
+                  ? 'End replay'
+                  : account
+                    ? 'End ride · sign receipt'
+                    : 'Connect a wallet first'}
         </Text>
       </Pressable>
       <Attribution source={s?.source} />

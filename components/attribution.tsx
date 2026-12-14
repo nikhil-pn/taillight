@@ -2,7 +2,13 @@
 import { Linking, Pressable, Text, View } from 'react-native'
 import { colors } from '@/constants/app-styles'
 
-export function Attribution({ onchain = true, source }: { onchain?: boolean; source?: 'coingecko' | 'fixture' }) {
+export function Attribution({
+  onchain = true,
+  source,
+}: {
+  onchain?: boolean
+  source?: 'coingecko' | 'fixture' | 'replay'
+}) {
   return (
     <View style={{ alignItems: 'center', gap: 4, paddingVertical: 8 }}>
       <Pressable
@@ -21,6 +27,11 @@ export function Attribution({ onchain = true, source }: { onchain?: boolean; sou
         </Pressable>
       ) : null}
       {source === 'fixture' ? <SampleBadge /> : null}
+      {source === 'replay' ? (
+        <Text style={{ color: colors.warn, fontSize: 11, textAlign: 'center' }}>
+          Replay: real CoinGecko minute candles of a crash on 14 Dec 2026, played back one minute per tick
+        </Text>
+      ) : null}
     </View>
   )
 }

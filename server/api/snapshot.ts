@@ -3,10 +3,18 @@
 import { cg, HttpError } from '../lib/cg.js'
 import { ATTRIBUTION, fail, json } from '../lib/http.js'
 import { exitEstimate, isAddress, poolSnapshot } from '../lib/ride.js'
+import { replayInfo, replaySnapshot } from '../lib/replay.js'
 
 export async function GET(req: Request): Promise<Response> {
   try {
     const q = new URL(req.url).searchParams
+    if (q.has('replay')) {
+      // GET /api/snapshot?replay=info  or  ?replay=1&step=<n>&size=<tokens>
+      if (q.get('replay') === 'info') return json(replayInfo(), { cacheSeconds: 300 })
+      const size = Number(q.get('size') ?? '0')
+      if (!Number.isFinite(size) || size < 0) throw new HttpError(400, 'size must be a positive number of tokens')
+      return json(replaySnapshot(Number(q.get('step') ?? 0), size))
+    }
     const token = q.get('token')
     const pool = q.get('pool')
     const size = Number(q.get('size') ?? '0')

@@ -17,6 +17,8 @@ export interface RideConfig {
   intervalSec: number
   maxMinutes: number
   startedAt: number
+  /** Replay a recorded real crash (one recorded minute per tick) instead of polling live data. */
+  replay?: boolean
 }
 
 export interface RideSnapshot {
@@ -29,7 +31,7 @@ export interface RideSnapshot {
   sells5m: number
   pnlPct: number
   liqDropPct: number
-  source: 'coingecko' | 'fixture'
+  source: 'coingecko' | 'fixture' | 'replay'
   fetchedAt: string
   at: number
 }

@@ -121,7 +121,9 @@ class RideService : Service() {
 
     executor?.shutdownNow()
     executor = Executors.newSingleThreadScheduledExecutor().also {
-      it.scheduleWithFixedDelay({ tick() }, 0, cfg.optLong("intervalSec", 30).coerceIn(10, 300), TimeUnit.SECONDS)
+      // A replay plays one recorded minute per tick, so it may tick faster than a live ride.
+      val minSec = if (cfg.optBoolean("replay", false)) 3L else 10L
+      it.scheduleWithFixedDelay({ tick() }, 0, cfg.optLong("intervalSec", 30).coerceIn(minSec, 300), TimeUnit.SECONDS)
     }
     return START_REDELIVER_INTENT
   }
@@ -183,7 +185,8 @@ class RideService : Service() {
 
   private fun fetchSnapshot(): JSONObject {
     val base = cfg.getString("apiBase").trimEnd('/')
-    val q = "token=${enc(cfg.getString("token"))}&pool=${enc(cfg.getString("pool"))}&size=${enc(cfg.getDouble("size").toBigDecimal().toPlainString())}"
+    var q = "token=${enc(cfg.getString("token"))}&pool=${enc(cfg.getString("pool"))}&size=${enc(cfg.getDouble("size").toBigDecimal().toPlainString())}"
+    if (cfg.optBoolean("replay", false)) q += "&replay=1&step=${state.optInt("ticks")}"
     val conn = URL("$base/api/snapshot?$q").openConnection() as HttpURLConnection
     conn.connectTimeout = 10_000
     conn.readTimeout = 10_000
@@ -234,8 +237,9 @@ class RideService : Service() {
     }
   }
 
-  private fun postAlarm(kind: String, title: String, snap: JSONObject) {
+  private fun postAlarm(kind: String, rawTitle: String, snap: JSONObject) {
     if (!::cfg.isInitialized) return
+    val title = if (cfg.optBoolean("replay", false)) "REPLAY · $rawTitle" else rawTitle
     val sym = cfg.optString("symbol", "token")
     val text = "Exit now ≈ ${usd(snap.optDouble("exitUsd"))} for ${qty(cfg.getDouble("size"))} $sym. Pool liquidity ${usd(snap.optDouble("liquidityUsd"))}."
     val n = NotificationCompat.Builder(this, CH_ALARM)
@@ -295,12 +299,16 @@ class RideService : Service() {
     val exit = snap.optDouble("exitUsd")
     val impact = snap.optDouble("impactPct")
     val arrow = if (pnl >= 0) "▲" else "▼"
-    val title = "$sym $arrow ${pct(pnl)} · ${usd(price)}"
+    val title = (if (snap.optString("source") == "replay") "REPLAY · " else "") + "$sym $arrow ${pct(pnl)} · ${usd(price)}"
     val line1 = "Exit now ≈ ${usd(exit)} · liq ${usd(liq)}"
     val target = cfg.optDouble("targetPct", 0.0)
     val stop = cfg.optDouble("stopPct", 0.0)
     val liqAlarm = cfg.optDouble("liqDropPct", 0.0)
-    val sample = if (snap.optString("source") == "fixture") "\nSAMPLE DATA (recorded): live key not set on the proxy" else ""
+    val sample = when (snap.optString("source")) {
+      "fixture" -> "\nSAMPLE DATA (recorded): live key not set on the proxy"
+      "replay" -> "\nREPLAY of a real crash: CoinGecko minute candle ${snap.optJSONObject("replay")?.optString("candleAt")?.substring(11, 16) ?: ""} UTC, 14 Dec"
+      else -> ""
+    }
     val big = buildString {
       append("Exit now ≈ ${usd(exit)} for ${qty(cfg.getDouble("size"))} $sym (est. ${fmt1(impact)}% impact)\n")
       append("Pool liquidity ${usd(liq)} (${if (liqDrop > 0) "−" else "+"}${fmt1(abs(liqDrop))}% since start)\n")

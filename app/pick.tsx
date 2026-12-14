@@ -9,12 +9,14 @@ import { AppConfig } from '@/constants/app-config'
 import { appStyles, colors } from '@/constants/app-styles'
 import { api, Holding, TrendingPool } from '@/utils/api'
 import { pct, qty, usd } from '@/utils/format'
+import { fetchReplayInfo, startReplay } from '@/utils/replay'
 
 const isMint = (s: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s.trim())
 
 export default function Pick() {
   const router = useRouter()
   const [paste, setPaste] = useState('')
+  const [replayError, setReplayError] = useState<string | null>(null)
   const trending = useQuery({ queryKey: ['trending'], queryFn: api.trending, staleTime: 60_000 })
 
   const { account } = useSeekerWallet()
@@ -49,6 +51,27 @@ export default function Pick() {
               ))}
             </View>
           ) : null}
+
+          <Pressable
+            style={[appStyles.card, { borderColor: colors.warn }]}
+            onPress={async () => {
+              try {
+                await startReplay(await fetchReplayInfo())
+                router.replace('/ride')
+              } catch (e: any) {
+                setReplayError(String(e?.message ?? e))
+              }
+            }}
+            testID="pick-replay"
+          >
+            <Text style={appStyles.label}>Replay · no wallet needed</Text>
+            <Text style={appStyles.h2}>Ride a real crash</Text>
+            <Text style={appStyles.muted}>
+              ORDILINK fell 49% in 35 minutes on 14 Dec. Lock your phone and watch the stop alarm fire, played back from
+              CoinGecko minute candles.
+            </Text>
+            {replayError ? <Text style={appStyles.textDanger}>{replayError}</Text> : null}
+          </Pressable>
 
           <Pressable
             style={[appStyles.card, { borderColor: colors.accent }]}

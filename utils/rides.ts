@@ -36,7 +36,9 @@ export interface Ride {
   /** Set when the rider sold on mainnet through Jupiter from the exit screen. */
   swap?: { signature: string; explorer: string; outUsd: number }
   alarms?: { kind: string; at: number; pnlPct: number }[]
-  source: 'coingecko' | 'fixture'
+  source: 'coingecko' | 'fixture' | 'replay'
+  /** A replay of a recorded real crash: no wallet, no receipts, no sale. */
+  replay?: boolean
 }
 
 const KEY = 'taillight.rides.v1'

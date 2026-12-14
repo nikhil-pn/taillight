@@ -8,6 +8,7 @@ import { appStyles, colors } from '@/constants/app-styles'
 import { TaillightLive } from '@/modules/taillight-live'
 import { api } from '@/utils/api'
 import { ago, duration, pct, qty, usd } from '@/utils/format'
+import { replayConfig } from '@/utils/replay'
 import { saveRide } from '@/utils/rides'
 import { useLiveRide } from '@/utils/use-live-ride'
 
@@ -20,7 +21,7 @@ export default function RideScreen() {
   const chart = useQuery({
     queryKey: ['chart', ride?.pool, ride?.token],
     queryFn: () => api.chart(ride!.pool, ride!.token),
-    enabled: !!ride,
+    enabled: !!ride && !ride.replay,
     refetchInterval: 60_000,
   })
 
@@ -40,6 +41,11 @@ export default function RideScreen() {
   const up = pnl >= 0
 
   function resume() {
+    if (ride!.replay) {
+      TaillightLive.start(replayConfig(ride!))
+      setTimeout(refresh, 500)
+      return
+    }
     TaillightLive.start({
       rideId: ride!.id,
       apiBase: AppConfig.apiBase,
@@ -83,6 +89,16 @@ export default function RideScreen() {
         </View>
       ) : null}
 
+      {ride.replay ? (
+        <View style={[appStyles.card, { borderColor: colors.warn }]}>
+          <Text style={{ color: colors.warn, fontWeight: '700' }}>Replay of a real crash</Text>
+          <Text style={appStyles.muted}>
+            Recorded CoinGecko minute candles from 14 Dec 2026, one minute every {ride.intervalSec} s. Lock the phone
+            now: the stop alarm at −{ride.stopPct}% fires from the same engine as a live ride. No wallet, no receipts.
+          </Text>
+        </View>
+      ) : null}
+
       <View style={[appStyles.card, { borderColor: running ? colors.accent : colors.border }]}>
         <View style={appStyles.between}>
           <Text style={appStyles.label}>
@@ -99,8 +115,12 @@ export default function RideScreen() {
         <Text style={[appStyles.num, { fontSize: 20 }, up ? appStyles.textSuccess : appStyles.textDanger]}>
           {up ? '▲' : '▼'} {pct(pnl)} since {usd(ride.entryPriceUsd)}
         </Text>
-        <Sparkline candles={chart.data?.candles ?? []} entry={ride.entryPriceUsd} />
-        <Text style={{ color: colors.faint, fontSize: 11 }}>Last 60 one-minute closes · line = your entry</Text>
+        {ride.replay ? null : (
+          <>
+            <Sparkline candles={chart.data?.candles ?? []} entry={ride.entryPriceUsd} />
+            <Text style={{ color: colors.faint, fontSize: 11 }}>Last 60 one-minute closes · line = your entry</Text>
+          </>
+        )}
       </View>
 
       <View style={appStyles.card}>
