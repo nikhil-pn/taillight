@@ -14,10 +14,29 @@ Spec: `~/hackathons/coingecko-longtail-2026/research/IDEAS.md` (Taillight sectio
 - Screens: home, pick (SKR / paste / CoinGecko trending), setup (security lines, size, alarms, sign start receipt), ride, exit (sign end receipt), history.
 - Icons + dApp Store icon/banner (`tools/make-icons.py`), landing/privacy/terms pages on the server.
 
+- 14 Dec ~13:30 IST: **release APK verified on emulator `seeker` (Android 14) with fakewallet**: Seeker Connect authorize,
+  start receipt signed, foreground service + ongoing notification ticking, alarm heads-up (Test alarm), Exit deep link,
+  end receipt signed, ride closed. Screens in `docs/screenshots/`.
+- Fixes from that run: live-ride channel is now `ride_live_v2` IMPORTANCE_DEFAULT with no sound (a LOW channel is
+  "silent" and Android hides it on the lock screen); "Test the alarm" link + `testAlarm()`; exit screen keeps the
+  receipt warning; server explains an empty fee payer (deployed). Root `vercel.json` turns off Git deploys (they
+  built from the repo root and failed).
+- Release signing: `plugins/with-release-signing.js` (env `TAILLIGHT_UPLOAD_*`), keystore `~/.config/pi/taillight-release.jks`,
+  passwords in `~/.config/pi/taillight-keystore.env` (chmod 600). Never lose it: dApp Store updates need the same key.
+- README (judge path, CoinGecko + Solana sections), `docs/VIDEO-SCRIPT.md`, `docs/SUBMISSION.md` written.
+
+## Build notes (read before building)
+- Non-interactive shells have node 18: `export PATH=~/.nvm/versions/node/v24.14.1/bin:$PATH`, and `./gradlew --stop` if a daemon
+  was started with the old PATH (bundle step fails with `configs.toReversed is not a function`).
+- RAM: the emulator (3.5 GB) + Gradle OOM-killed the daemon. Stop the emulator while building, and use
+  `-Dorg.gradle.workers.max=4 -Pkotlin.compiler.execution.strategy=in-process`.
+- Release: `set -a; . ~/.config/pi/taillight-keystore.env; set +a; cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64`
+- Emulator: `~/Android/Sdk/emulator/emulator -avd seeker -no-window -no-audio -no-snapshot -gpu swiftshader_indirect`;
+  `adb shell locksettings set-disabled false` to get a real lock screen.
+
 ## Next
-- Build the dev APK with the module, run on emulator `seeker` with fakewallet: connect, sign, ride, lock screen.
-- Release keystore + signed release APK (arm64-v8a + x86_64), GitHub Release, cold install.
-- README (judge path), screenshots, docs/VIDEO-SCRIPT.md.
+- Signed release APK (arm64-v8a + x86_64): verify signer, cold install on a wiped emulator, lock-screen screenshot,
+  GitHub Release `v1.0.0`.
 
 ## Blocked on the owner
 - CoinGecko Demo API key → `vercel env add COINGECKO_DEMO_KEY production` then redeploy (until then the app shows recorded sample data).
