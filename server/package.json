@@ -1,0 +1,21 @@
+{
+  "name": "taillight-server",
+  "private": true,
+  "type": "module",
+  "description": "Taillight proxy: holds the CoinGecko key, builds devnet receipt transactions, checks Seeker Genesis Tokens.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types lib/*.test.ts",
+    "dev": "tsx scripts/dev.ts"
+  },
+  "dependencies": {
+    "@solana-mobile/skr-genesis-token": "^1.0.1",
+    "@solana-program/memo": "^0.15.0",
+    "@solana/kit": "^8.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3"
+  }
+}
