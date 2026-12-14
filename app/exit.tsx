@@ -26,7 +26,7 @@ export default function Exit() {
     refetchInterval: 15_000,
   })
 
-  if (done) return <Done ride={done} onClose={() => router.dismissTo('/')} />
+  if (done) return <Done ride={done} note={error} onClose={() => router.dismissTo('/')} />
   if (!loaded) return <View style={appStyles.screen} />
   if (!ride)
     return (
@@ -149,7 +149,7 @@ export default function Exit() {
   )
 }
 
-function Done({ ride, onClose }: { ride: Ride; onClose: () => void }) {
+function Done({ ride, note, onClose }: { ride: Ride; note: string | null; onClose: () => void }) {
   const up = (ride.pnlPct ?? 0) >= 0
   return (
     <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll}>
@@ -165,6 +165,11 @@ function Done({ ride, onClose }: { ride: Ride; onClose: () => void }) {
           {usd(ride.entryPriceUsd)} → {usd(ride.exitPriceUsd)} · exit estimate {usd(ride.exitUsd)}
         </Text>
       </View>
+      {note ? (
+        <View style={[appStyles.card, { borderColor: colors.warn }]}>
+          <Text style={{ color: colors.warn }}>{note}</Text>
+        </View>
+      ) : null}
       {ride.exitReceipt ? (
         <Pressable
           style={appStyles.buttonGhost}
