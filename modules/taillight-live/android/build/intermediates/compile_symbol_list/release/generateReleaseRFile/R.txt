@@ -1,0 +1,1 @@
+int drawable ic_taillight 0x0

@@ -57,6 +57,7 @@ interface NativeModule {
   start(config: string): boolean
   stop(): boolean
   refresh(): boolean
+  testAlarm(): boolean
   isRunning(): boolean
   getState(): string | null
   clearState(): boolean
@@ -72,6 +73,8 @@ export const TaillightLive = {
   },
   stop: () => native?.stop() ?? false,
   refresh: () => native?.refresh() ?? false,
+  /** Posts one alarm notification marked as a test, so the alarm can be seen without waiting for the market. */
+  testAlarm: () => native?.testAlarm() ?? false,
   isRunning: () => native?.isRunning() ?? false,
   getState(): RideState | null {
     const raw = native?.getState()

@@ -34,6 +34,13 @@ class TaillightLiveModule : Module() {
       RideService.running
     }
 
+    Function("testAlarm") {
+      if (RideService.running) {
+        context.startService(Intent(context, RideService::class.java).setAction(RideService.ACTION_TEST_ALARM))
+      }
+      RideService.running
+    }
+
     Function("isRunning") { RideService.running }
 
     Function("getState") { RideService.readState(context) }

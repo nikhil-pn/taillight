@@ -44,8 +44,10 @@ class RideService : Service() {
     const val ACTION_START = "exprmnts.taillight.live.START"
     const val ACTION_STOP = "exprmnts.taillight.live.STOP"
     const val ACTION_REFRESH = "exprmnts.taillight.live.REFRESH"
+    const val ACTION_TEST_ALARM = "exprmnts.taillight.live.TEST_ALARM"
     const val EXTRA_CONFIG = "config"
-    private const val CH_LIVE = "ride_live"
+    // v2: IMPORTANCE_DEFAULT. A LOW channel counts as "silent", and Android hides silent notifications on the lock screen by default.
+    private const val CH_LIVE = "ride_live_v2"
     private const val CH_ALARM = "ride_alarm_v1"
     private const val ID_LIVE = 4101
     private const val ID_ALARM = 4102
@@ -75,6 +77,14 @@ class RideService : Service() {
       }
       ACTION_REFRESH -> {
         if (running) executor?.execute { tick() }
+        return START_STICKY
+      }
+      ACTION_TEST_ALARM -> {
+        // Lets a rider (or a judge) hear and see the alarm without waiting for the market to move.
+        if (running) {
+          val snap = state.optJSONObject("last") ?: JSONObject()
+          postAlarm("test", "Test alarm · ${cfg.optString("symbol", "token")}", snap)
+        }
         return START_STICKY
       }
     }
@@ -218,24 +228,30 @@ class RideService : Service() {
           .put("pnlPct", pnlPct)
           .put("exitUsd", snap.optDouble("exitUsd")),
       )
-      val text = "Exit now ≈ ${usd(snap.optDouble("exitUsd"))} for ${qty(cfg.getDouble("size"))} $sym. Pool liquidity ${usd(snap.optDouble("liquidityUsd"))}."
-      val n = NotificationCompat.Builder(this, CH_ALARM)
-        .setSmallIcon(R.drawable.ic_taillight)
-        .setContentTitle(title)
-        .setContentText(text)
-        .setStyle(NotificationCompat.BigTextStyle().bigText("$text\nTap Exit to close the ride.\nData by CoinGecko API"))
-        .setSubText("Data by CoinGecko API")
-        .setColor(if (kind == "target") 0xFF2BD67B.toInt() else 0xFFFF4D4D.toInt())
-        .setPriority(NotificationCompat.PRIORITY_MAX)
-        .setCategory(NotificationCompat.CATEGORY_ALARM)
-        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        .setVibrate(longArrayOf(0, 400, 200, 400, 200, 700))
-        .setAutoCancel(true)
-        .setContentIntent(openApp("taillight://exit", 11))
-        .addAction(0, "Exit", openApp("taillight://exit", 12))
-        .build()
-      (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_ALARM, n)
+      postAlarm(kind, title, snap)
     }
+  }
+
+  private fun postAlarm(kind: String, title: String, snap: JSONObject) {
+    if (!::cfg.isInitialized) return
+    val sym = cfg.optString("symbol", "token")
+    val text = "Exit now ≈ ${usd(snap.optDouble("exitUsd"))} for ${qty(cfg.getDouble("size"))} $sym. Pool liquidity ${usd(snap.optDouble("liquidityUsd"))}."
+    val n = NotificationCompat.Builder(this, CH_ALARM)
+      .setSmallIcon(R.drawable.ic_taillight)
+      .setContentTitle(title)
+      .setContentText(text)
+      .setStyle(NotificationCompat.BigTextStyle().bigText("$text\nTap Exit to close the ride.\nData by CoinGecko API"))
+      .setSubText("Data by CoinGecko API")
+      .setColor(if (kind == "target") 0xFF2BD67B.toInt() else 0xFFFF4D4D.toInt())
+      .setPriority(NotificationCompat.PRIORITY_MAX)
+      .setCategory(NotificationCompat.CATEGORY_ALARM)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setVibrate(longArrayOf(0, 400, 200, 400, 200, 700))
+      .setAutoCancel(true)
+      .setContentIntent(openApp("taillight://exit", 11))
+      .addAction(0, "Exit", openApp("taillight://exit", 12))
+      .build()
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_ALARM, n)
   }
 
   // ---- the ongoing notification ---------------------------------------------------------------------------
@@ -251,7 +267,6 @@ class RideService : Service() {
       .setSmallIcon(R.drawable.ic_taillight)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
-      .setSilent(true)
       .setCategory(NotificationCompat.CATEGORY_STATUS)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -310,11 +325,14 @@ class RideService : Service() {
   private fun ensureChannels() {
     if (Build.VERSION.SDK_INT < 26) return
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    nm.deleteNotificationChannel("ride_live")
     nm.createNotificationChannel(
-      NotificationChannel(CH_LIVE, "Live ride", NotificationManager.IMPORTANCE_LOW).apply {
+      NotificationChannel(CH_LIVE, "Live ride", NotificationManager.IMPORTANCE_DEFAULT).apply {
         description = "Your open position on the lock screen, refreshed with CoinGecko data"
         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         setShowBadge(false)
+        setSound(null, null) // shown, never heard: only the alarm channel makes noise
+        enableVibration(false)
       },
     )
     nm.createNotificationChannel(
