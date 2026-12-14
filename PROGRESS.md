@@ -25,6 +25,11 @@ Spec: `~/hackathons/coingecko-longtail-2026/research/IDEAS.md` (Taillight sectio
   passwords in `~/.config/pi/taillight-keystore.env` (chmod 600). Never lose it: dApp Store updates need the same key.
 - README (judge path, CoinGecko + Solana sections), `docs/VIDEO-SCRIPT.md`, `docs/SUBMISSION.md` written.
 
+- 14 Dec ~14:15 IST: **signed release APK** (arm64-v8a + x86_64, cert SHA-256 3a79ee4b…b1db) cold-installed twice on a wiped
+  emulator: connect, notification permission prompt, signed start receipt, lock-screen notification (collapsed +
+  expanded), test alarm on the lock screen, exit + end receipt, all notifications cleared on end.
+  **GitHub Release v1.0.0** has `taillight-1.0.0.apk` (sha256 935c6214…9d4b); copy in `~/hackathons/coingecko-longtail-2026/release/`.
+
 ## Build notes (read before building)
 - Non-interactive shells have node 18: `export PATH=~/.nvm/versions/node/v24.14.1/bin:$PATH`, and `./gradlew --stop` if a daemon
   was started with the old PATH (bundle step fails with `configs.toReversed is not a function`).
@@ -33,11 +38,6 @@ Spec: `~/hackathons/coingecko-longtail-2026/research/IDEAS.md` (Taillight sectio
 - Release: `set -a; . ~/.config/pi/taillight-keystore.env; set +a; cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64`
 - Emulator: `~/Android/Sdk/emulator/emulator -avd seeker -no-window -no-audio -no-snapshot -gpu swiftshader_indirect`;
   `adb shell locksettings set-disabled false` to get a real lock screen.
-
-- 14 Dec ~14:15 IST: **signed release APK** (arm64-v8a + x86_64, cert SHA-256 3a79ee4b…b1db) cold-installed twice on a wiped
-  emulator: connect, notification permission prompt, signed start receipt, lock-screen notification (collapsed +
-  expanded), test alarm on the lock screen, exit + end receipt, all notifications cleared on end.
-  **GitHub Release v1.0.0** has `taillight-1.0.0.apk` (sha256 935c6214…9d4b); copy in `~/hackathons/coingecko-longtail-2026/release/`.
 
 ## Next
 - Owner steps below, then: re-shoot `docs/screenshots/04-ride.png` + lock screen with live data and a landed receipt,
