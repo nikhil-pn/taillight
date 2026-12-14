@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taillight: your open Solana trade on the lock screen</title>
+<meta name="description" content="Taillight pins your open Solana trade to the Android lock screen: live price, pool liquidity and what you would get if you sold now, from CoinGecko. Alarms ring when a line is crossed.">
+<meta property="og:title" content="Taillight">
+<meta property="og:description" content="Your open Solana trade, live on the Android lock screen. Data by CoinGecko API.">
+<meta property="og:image" content="/og.png">
+<link rel="icon" href="/favicon.png">
+<style>
+  :root { --bg:#0B0D12; --card:#151922; --border:#262D3D; --text:#F2F4F8; --muted:#8A93A6; --accent:#FF4B2B; --up:#2BD67B; --down:#FF5A5A; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+  h1 { font-size: 44px; letter-spacing: -1px; margin: 0 0 8px; }
+  h2 { font-size: 20px; margin: 40px 0 10px; }
+  p, li { color: var(--muted); }
+  a { color: var(--text); }
+  .bar { width: 44px; height: 14px; border-radius: 7px; background: var(--accent); box-shadow: 0 0 28px var(--accent); margin-bottom: 20px; }
+  .notif { background: #1C2230; border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px; margin: 28px 0; max-width: 420px; }
+  .notif .top { color: var(--muted); font-size: 12px; display:flex; justify-content: space-between; }
+  .notif .t { font-weight: 700; margin-top: 4px; } .notif .t span { color: var(--up); }
+  .notif .b { color: var(--muted); font-size: 14px; }
+  .btn { display:inline-block; background: var(--accent); color:#fff; text-decoration:none; font-weight:800; padding: 14px 20px; border-radius: 14px; margin: 8px 8px 0 0; }
+  .ghost { background: transparent; border:1px solid var(--border); }
+  footer { margin-top: 48px; font-size: 13px; color: var(--muted); }
+  code { background: var(--card); padding: 2px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar"></div>
+  <h1>Taillight</h1>
+  <p>Your open Solana trade, pinned to the Android lock screen. Live price, pool liquidity and <strong>"exit now ≈ $X"</strong> for your size, from CoinGecko, refreshed every 30 seconds. When your target, your stop or a liquidity pull is crossed, it rings. Tap <strong>Exit</strong>.</p>
+
+  <div class="notif" aria-label="Example of the lock-screen notification">
+    <div class="top"><span>Taillight · Data by CoinGecko API · 12:04</span><span>Exit · Refresh · End</span></div>
+    <div class="t">SKR $0.008611 <span>▲ +0.59%</span></div>
+    <div class="b">Exit now ≈ $50.22 · liq $476.3K</div>
+  </div>
+
+  <a class="btn" href="https://github.com/nikhil-pn/taillight/releases/latest">Download the APK</a>
+  <a class="btn ghost" href="https://github.com/nikhil-pn/taillight">Source code</a>
+
+  <h2>Why a phone</h2>
+  <p>Long-tail trades go wrong in minutes: a liquidity pull, a wall of sells. Price-alert apps tell you once. Taillight keeps the position in front of you the way a ride-hailing app keeps your driver on the lock screen, without opening a DEX tab.</p>
+
+  <h2>What is real</h2>
+  <ul>
+    <li>Prices, pool liquidity, 5-minute buys and sells, 1-minute candles and token security come from the CoinGecko API (onchain endpoints, Solana mainnet), through our server. No API key is inside the app.</li>
+    <li>"Exit now" is our estimate from the pool's reserve (constant-product formula plus a 0.25% fee). It is labelled as an estimate everywhere.</li>
+    <li>Each ride start and end is a memo transaction on Solana devnet, signed by your wallet through Mobile Wallet Adapter (Seeker Connect). Our server pays the fee, so an empty wallet works. No tokens move.</li>
+    <li>Seeker Genesis Token holders (checked on mainnet, read-only) get a 15-second refresh.</li>
+  </ul>
+
+  <footer>
+    <p>Data by <a href="https://www.coingecko.com/en/api/?utm_source=taillight&utm_medium=referral">CoinGecko API</a> · On-chain data: <a href="https://www.geckoterminal.com/?utm_source=taillight&utm_medium=referral">GeckoTerminal</a>. Taillight is not affiliated with or endorsed by CoinGecko.</p>
+    <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · Not financial advice.</p>
+  </footer>
+</main>
+</body>
+</html>

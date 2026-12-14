@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taillight privacy policy</title>
+<link rel="icon" href="/favicon.png">
+<style>body{margin:0;background:#0B0D12;color:#F2F4F8;font:16px/1.6 system-ui,sans-serif}main{max-width:720px;margin:0 auto;padding:40px 20px}p,li{color:#B7BECC}a{color:#F2F4F8}</style>
+</head>
+<body>
+<main>
+<h1>Privacy policy</h1>
+<p>Last updated: 14 December 2026. Applies to the Taillight Android app and taillight servers.</p>
+<h2>What stays on your phone</h2>
+<ul>
+  <li>Your rides (token, size, entry and exit prices, thresholds, receipts) are stored only on your device. Uninstalling the app deletes them.</li>
+  <li>Taillight never sees your private keys. Your wallet app signs; Taillight only receives the signed receipt transaction.</li>
+</ul>
+<h2>What our server receives</h2>
+<ul>
+  <li>Token and pool addresses and your position size, to fetch market data from the CoinGecko API and to compute the exit estimate.</li>
+  <li>Your public wallet address, when you sign a receipt (it is part of the devnet transaction, which is public on Solana) and when we check for a Seeker Genesis Token (a read-only lookup on Solana mainnet).</li>
+  <li>Standard request logs kept by our host (Vercel), such as IP address and time, for operating the service.</li>
+</ul>
+<p>We do not sell data, show ads, or use analytics or tracking SDKs. We do not create accounts.</p>
+<h2>Third parties</h2>
+<p>Market data comes from the CoinGecko API. Receipts are sent to Solana devnet. Seeker Genesis Token checks read Solana mainnet. Each has its own policy.</p>
+<h2>Notifications</h2>
+<p>The lock-screen ride and alarms are local Android notifications created on your phone. No push service is used.</p>
+<h2>Contact</h2>
+<p>Open an issue at <a href="https://github.com/nikhil-pn/taillight">github.com/nikhil-pn/taillight</a>.</p>
+<p><a href="/">Back to Taillight</a></p>
+</main>
+</body>
+</html>
