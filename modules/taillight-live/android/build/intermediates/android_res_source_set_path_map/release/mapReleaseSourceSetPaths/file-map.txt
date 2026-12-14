@@ -1,9 +1,0 @@
-exprmnts.taillight.live.taillight-live-pngs-0 /home/nikhil/projects/taillight/modules/taillight-live/android/build/generated/res/pngs/release
-exprmnts.taillight.live.taillight-live-updated_navigation_xml-1 /home/nikhil/projects/taillight/modules/taillight-live/android/build/generated/updated_navigation_xml/release
-exprmnts.taillight.live.taillight-live-mergeReleaseResources-2 /home/nikhil/projects/taillight/modules/taillight-live/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
-exprmnts.taillight.live.taillight-live-mergeReleaseResources-3 /home/nikhil/projects/taillight/modules/taillight-live/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
-exprmnts.taillight.live.taillight-live-release-4 /home/nikhil/projects/taillight/modules/taillight-live/android/build/intermediates/merged_res/release/mergeReleaseResources
-exprmnts.taillight.live.taillight-live-release-5 /home/nikhil/projects/taillight/modules/taillight-live/android/build/intermediates/packaged_res/release/packageReleaseResources
-exprmnts.taillight.live.taillight-live-main-6 /home/nikhil/projects/taillight/modules/taillight-live/android/src/main/res
-exprmnts.taillight.live.taillight-live-release-7 /home/nikhil/projects/taillight/modules/taillight-live/android/src/release/res
-gradleHome-0 /home/nikhil/.gradle
