@@ -3,10 +3,12 @@ import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { Base64 } from 'js-base64'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Attribution } from '@/components/attribution'
 import { appStyles, colors } from '@/constants/app-styles'
 import { TaillightLive } from '@/modules/taillight-live'
-import { api } from '@/utils/api'
+import { api, SwapResult } from '@/utils/api'
 import { duration, pct, qty, usd } from '@/utils/format'
 import { Ride, saveRide } from '@/utils/rides'
 import { useLiveRide } from '@/utils/use-live-ride'
@@ -19,6 +21,7 @@ export default function Exit() {
   const [step, setStep] = useState<ReceiptStep>('idle')
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<Ride | null>(null)
+  const [swap, setSwap] = useState<(SwapResult & { outUsd: number }) | null>(null)
   const snap = useQuery({
     queryKey: ['snapshot', ride?.token, ride?.pool, ride?.size],
     queryFn: () => api.snapshot(ride!.token, ride!.pool, ride!.size),
@@ -65,6 +68,7 @@ export default function Exit() {
         exitUsd: r.draft.exitUsd,
         pnlPct: r.draft.pnlPct ?? undefined,
         exitReceipt: r.receipt,
+        swap: swap ? { signature: swap.signature, explorer: swap.explorer, outUsd: swap.outUsd } : undefined,
         alarms: (live?.fired ?? []).map((a) => ({ kind: a.kind, at: a.at, pnlPct: a.pnlPct })),
       }
       await saveRide(ended)
@@ -116,12 +120,14 @@ export default function Exit() {
         )}
       </View>
 
+      <JupiterSell ride={ride} estimateUsd={s?.exitUsd ?? null} sold={swap} onSold={setSwap} />
+
       <View style={[appStyles.card, { backgroundColor: colors.cardHigh }]}>
         <Text style={appStyles.label}>What signing does</Text>
         <Text style={appStyles.muted}>
           Closes the ride and writes an end receipt to Solana devnet: the CoinGecko exit price, your result and the
-          estimate. Taillight pays the fee. This build does not sell your tokens: swapping on mainnet is left to your
-          wallet or DEX, by design.
+          estimate. Taillight pays the fee. Selling is the separate step above: a real Jupiter swap on mainnet that only
+          your wallet can sign.
         </Text>
       </View>
 
@@ -170,6 +176,11 @@ function Done({ ride, note, onClose }: { ride: Ride; note: string | null; onClos
           <Text style={{ color: colors.warn }}>{note}</Text>
         </View>
       ) : null}
+      {ride.swap ? (
+        <Pressable style={appStyles.button} onPress={() => Linking.openURL(ride.swap!.explorer)} testID="swap-link">
+          <Text style={appStyles.buttonText}>Sold for {usd(ride.swap.outUsd)} USDC · view on Explorer</Text>
+        </Pressable>
+      ) : null}
       {ride.exitReceipt ? (
         <Pressable
           style={appStyles.buttonGhost}
@@ -189,5 +200,104 @@ function Done({ ride, note, onClose }: { ride: Ride; note: string | null; onClos
       </Pressable>
       <Attribution source={ride.source} />
     </ScrollView>
+  )
+}
+
+// The real exit: Jupiter quote for the whole ride into USDC on Solana mainnet. If the connected wallet holds the
+// tokens, the wallet signs the swap on the phone and Jupiter lands it. Nothing moves without that signature.
+function JupiterSell({
+  ride,
+  estimateUsd,
+  sold,
+  onSold,
+}: {
+  ride: Ride
+  estimateUsd: number | null
+  sold: (SwapResult & { outUsd: number }) | null
+  onSold: (r: SwapResult & { outUsd: number }) => void
+}) {
+  const { account, signTransaction } = useSeekerWallet()
+  const [busy, setBusy] = useState<null | 'quote' | 'sign' | 'land'>(null)
+  const [error, setError] = useState<string | null>(null)
+  const q = useQuery({
+    queryKey: ['exit-order', ride.token, ride.size, account?.address],
+    queryFn: () => api.exitOrder(ride.token, ride.size, account?.address),
+    enabled: !sold,
+    refetchInterval: 20_000,
+    retry: 1,
+  })
+
+  async function sell() {
+    setError(null)
+    try {
+      setBusy('quote')
+      const order = await api.exitOrder(ride.token, ride.size, account!.address) // fresh order, never a stale one
+      if (!order.transaction || !order.requestId) throw new Error(order.note ?? 'No swap available right now.')
+      setBusy('sign')
+      const signed = await signTransaction(Base64.toUint8Array(order.transaction))
+      setBusy('land')
+      const r = await api.exitExecute(Base64.fromUint8Array(signed), order.requestId)
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
+      onSold({ ...r, outUsd: order.outUsd })
+    } catch (e: any) {
+      const code = e?.code
+      setError(
+        code === 'request-declined' || code === 'cancelled' ? 'You declined in the wallet.' : String(e?.message ?? e),
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const o = q.data
+  const gap = o && estimateUsd ? (o.outUsd / estimateUsd - 1) * 100 : null
+  return (
+    <View style={[appStyles.card, { borderColor: colors.accent }]} testID="jupiter-sell">
+      <Text style={appStyles.label}>Sell on Solana mainnet · Jupiter</Text>
+      {sold ? (
+        <>
+          <Text style={[appStyles.big, appStyles.textSuccess]}>{usd(sold.outUsd)}</Text>
+          <Text style={appStyles.muted}>Sold into USDC. Now sign the end receipt below to close the ride.</Text>
+          <Pressable style={appStyles.buttonGhost} onPress={() => Linking.openURL(sold.explorer)}>
+            <Text style={appStyles.buttonGhostText}>Swap on Solana Explorer</Text>
+          </Pressable>
+        </>
+      ) : o ? (
+        <>
+          <Text style={appStyles.big}>{usd(o.outUsd)}</Text>
+          <Text style={appStyles.muted}>
+            Real Jupiter quote for {qty(ride.size)} {ride.symbol} into USDC
+            {o.route.length ? ` via ${o.route.slice(0, 3).join(', ')}` : ''}, price impact{' '}
+            {Math.abs(o.priceImpactPct).toFixed(2)}%.
+            {gap !== null ? ` ${gap >= 0 ? '+' : ''}${gap.toFixed(1)}% vs our CoinGecko pool estimate.` : ''}
+          </Text>
+          {o.transaction ? (
+            <Pressable
+              style={[appStyles.button, { opacity: busy ? 0.6 : 1 }]}
+              disabled={!!busy}
+              onPress={sell}
+              testID="jupiter-sell-button"
+            >
+              <Text style={appStyles.buttonText}>
+                {busy === 'quote'
+                  ? 'Getting a fresh quote…'
+                  : busy === 'sign'
+                    ? 'Approve the swap in your wallet…'
+                    : busy === 'land'
+                      ? 'Landing on mainnet…'
+                      : `Sell ${qty(ride.size)} ${ride.symbol} ≈ ${usd(o.outUsd)}`}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text style={{ color: colors.warn }}>{o.note}</Text>
+          )}
+        </>
+      ) : q.error ? (
+        <Text style={appStyles.textDanger}>{(q.error as Error).message}</Text>
+      ) : (
+        <ActivityIndicator color={colors.accent} />
+      )}
+      {error ? <Text style={appStyles.textDanger}>{error}</Text> : null}
+    </View>
   )
 }

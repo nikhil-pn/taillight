@@ -33,6 +33,8 @@ export interface Ride {
   exitUsd?: number
   pnlPct?: number
   exitReceipt?: Receipt | null
+  /** Set when the rider sold on mainnet through Jupiter from the exit screen. */
+  swap?: { signature: string; explorer: string; outUsd: number }
   alarms?: { kind: string; at: number; pnlPct: number }[]
   source: 'coingecko' | 'fixture'
 }

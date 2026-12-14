@@ -119,6 +119,27 @@ export interface ReceiptResult {
   cluster: 'devnet'
 }
 
+export interface ExitOrder {
+  outUsd: number
+  outAmount: string
+  priceImpactPct: number
+  route: string[]
+  router: string | null
+  transaction: string | null
+  requestId: string | null
+  note: string | null
+  fetchedAt: string
+  cluster: 'mainnet-beta'
+  venue: 'Jupiter'
+}
+
+export interface SwapResult {
+  signature: string
+  status: string
+  explorer: string
+  cluster: 'mainnet-beta'
+}
+
 export interface SeekerCheck {
   wallet: string
   genesis: boolean
@@ -161,5 +182,11 @@ export const api = {
   }) => call<ReceiptDraft>('/api/receipt', { method: 'POST', body: JSON.stringify(body) }),
   submit: (transaction: string) =>
     call<ReceiptResult>('/api/submit', { method: 'POST', body: JSON.stringify({ transaction }) }),
+  exitOrder: (token: string, size: number, wallet?: string) =>
+    call<ExitOrder>(
+      `/api/exit?token=${token}&size=${encodeURIComponent(String(size))}${wallet ? `&wallet=${wallet}` : ''}`,
+    ),
+  exitExecute: (signedTransaction: string, requestId: string) =>
+    call<SwapResult>('/api/exit', { method: 'POST', body: JSON.stringify({ signedTransaction, requestId }) }),
   seeker: (wallet: string) => call<SeekerCheck>(`/api/seeker?wallet=${wallet}`),
 }
