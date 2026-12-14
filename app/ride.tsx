@@ -175,6 +175,13 @@ export default function RideScreen() {
           <Text style={appStyles.buttonGhostText}>End without receipt</Text>
         </Pressable>
       </View>
+      {running ? (
+        <Pressable onPress={() => TaillightLive.testAlarm()} testID="test-alarm">
+          <Text style={[appStyles.muted, { textAlign: 'center', textDecorationLine: 'underline' }]}>
+            Test the alarm (marked as a test, not a signal)
+          </Text>
+        </Pressable>
+      ) : null}
       <Attribution source={last?.source ?? ride.source} />
     </ScrollView>
   )
