@@ -13,9 +13,13 @@ template) with a Kotlin foreground service. Wallet flow through **Seeker Connect
 - Site, privacy and terms: https://taillight-app.vercel.app
 - Demo video (3 min): _link added at submission_
 
-| Lock screen | Ride | Alarm | Setup |
+| Lock screen | Expanded | Alarm, phone locked | Ride |
 |---|---|---|---|
-| ![lock screen](docs/screenshots/00-lockscreen.png) | ![ride](docs/screenshots/04-ride.png) | ![alarm](docs/screenshots/05-alarm.png) | ![setup](docs/screenshots/03-setup.png) |
+| ![lock screen](docs/screenshots/00-lockscreen.png) | ![expanded notification](docs/screenshots/00b-lockscreen-expanded.png) | ![alarm on the lock screen](docs/screenshots/05b-lockscreen-alarm.png) | ![ride](docs/screenshots/04-ride.png) |
+
+More in [`docs/screenshots/`](docs/screenshots/) (connect, picker, setup with CoinGecko token info, heads-up alarm, exit).
+Taken on an Android 14 emulator with fakewallet, before the server had a live CoinGecko key, so the numbers are the
+recorded sample and the receipts did not land (the fee payer was not funded yet).
 
 ## Why a phone
 
