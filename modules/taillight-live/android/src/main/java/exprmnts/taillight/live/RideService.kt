@@ -275,7 +275,7 @@ class RideService : Service() {
       .setWhen(cfg.optLong("startedAt", System.currentTimeMillis()))
       .setUsesChronometer(true)
       .setShowWhen(true)
-      .setSubText("Data by CoinGecko API")
+      .setSubText("CoinGecko API")
       .setContentIntent(openApp("taillight://ride", 21))
       .addAction(0, "Exit", openApp("taillight://exit", 22))
       .addAction(0, "Refresh", self(ACTION_REFRESH, 23))
@@ -291,7 +291,7 @@ class RideService : Service() {
     val exit = snap.optDouble("exitUsd")
     val impact = snap.optDouble("impactPct")
     val arrow = if (pnl >= 0) "▲" else "▼"
-    val title = "$sym ${usd(price)}  $arrow ${pct(pnl)}"
+    val title = "$sym $arrow ${pct(pnl)} · ${usd(price)}"
     val line1 = "Exit now ≈ ${usd(exit)} · liq ${usd(liq)}"
     val target = cfg.optDouble("targetPct", 0.0)
     val stop = cfg.optDouble("stopPct", 0.0)
