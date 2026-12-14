@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["exprmnts.taillight.live.TaillightLiveModule"]
+  }
+}

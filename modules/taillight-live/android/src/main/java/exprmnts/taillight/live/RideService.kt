@@ -1,0 +1,353 @@
+package exprmnts.taillight.live
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.DecimalFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+/**
+ * A ride = one open position pinned to the lock screen.
+ *
+ * Runs as a foreground service so it keeps going with the screen locked and the app closed. Every
+ * `intervalSec` it asks the Taillight proxy for a fresh CoinGecko pool snapshot (the CoinGecko key stays on
+ * the proxy), redraws one ongoing notification, and when the price or the pool's liquidity crosses one of the
+ * rider's thresholds it raises a separate heads-up alarm with an Exit action.
+ */
+class RideService : Service() {
+  companion object {
+    const val ACTION_START = "exprmnts.taillight.live.START"
+    const val ACTION_STOP = "exprmnts.taillight.live.STOP"
+    const val ACTION_REFRESH = "exprmnts.taillight.live.REFRESH"
+    const val EXTRA_CONFIG = "config"
+    private const val CH_LIVE = "ride_live"
+    private const val CH_ALARM = "ride_alarm_v1"
+    private const val ID_LIVE = 4101
+    private const val ID_ALARM = 4102
+    private const val PREFS = "taillight_ride"
+
+    @Volatile var running = false
+
+    fun readState(ctx: Context): String? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("state", null)
+
+    fun clearState(ctx: Context) {
+      ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+  }
+
+  private var executor: ScheduledExecutorService? = null
+  private var wakeLock: PowerManager.WakeLock? = null
+  private lateinit var cfg: JSONObject
+  private var state = JSONObject()
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    when (intent?.action) {
+      ACTION_STOP -> {
+        endRide("ended")
+        return START_NOT_STICKY
+      }
+      ACTION_REFRESH -> {
+        if (running) executor?.execute { tick() }
+        return START_STICKY
+      }
+    }
+    val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val raw = intent?.getStringExtra(EXTRA_CONFIG) ?: prefs.getString("config", null)
+    if (raw == null) {
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    cfg = JSONObject(raw)
+    val isNewRide = intent?.getStringExtra(EXTRA_CONFIG) != null
+    state = if (isNewRide) JSONObject() else prefs.getString("state", null)?.let { JSONObject(it) } ?: JSONObject()
+    state.put("config", cfg)
+    state.put("status", "live")
+    if (!state.has("fired")) state.put("fired", JSONArray())
+    if (!state.has("ticks")) state.put("ticks", 0)
+    prefs.edit().putString("config", raw).putString("state", state.toString()).apply()
+
+    ensureChannels()
+    val first = buildLive(null, "Starting ride: fetching CoinGecko data…")
+    ServiceCompat.startForeground(
+      this,
+      ID_LIVE,
+      first,
+      if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
+    )
+    running = true
+
+    val maxMs = cfg.optLong("maxMinutes", 360) * 60_000
+    wakeLock?.let { if (it.isHeld) it.release() }
+    wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "taillight:ride")
+      .apply { acquire(maxMs) }
+
+    executor?.shutdownNow()
+    executor = Executors.newSingleThreadScheduledExecutor().also {
+      it.scheduleWithFixedDelay({ tick() }, 0, cfg.optLong("intervalSec", 30).coerceIn(10, 300), TimeUnit.SECONDS)
+    }
+    return START_REDELIVER_INTENT
+  }
+
+  override fun onDestroy() {
+    running = false
+    executor?.shutdownNow()
+    wakeLock?.let { if (it.isHeld) it.release() }
+    super.onDestroy()
+  }
+
+  private fun endRide(status: String) {
+    running = false
+    executor?.shutdownNow()
+    executor = null
+    if (::cfg.isInitialized) {
+      state.put("status", status)
+      state.put("endedAt", System.currentTimeMillis())
+      save()
+    }
+    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    stopSelf()
+  }
+
+  // ---- one poll -------------------------------------------------------------------------------------------
+
+  private fun tick() {
+    try {
+      val startedAt = cfg.optLong("startedAt", System.currentTimeMillis())
+      if (System.currentTimeMillis() - startedAt > cfg.optLong("maxMinutes", 360) * 60_000) {
+        endRide("timed out")
+        return
+      }
+      val snap = fetchSnapshot()
+      val entry = cfg.getDouble("entryPriceUsd")
+      val price = snap.getDouble("priceUsd")
+      val liq = snap.getDouble("liquidityUsd")
+      val entryLiq = cfg.optDouble("entryLiquidityUsd", liq)
+      val pnlPct = if (entry > 0) (price / entry - 1) * 100 else 0.0
+      val liqDropPct = if (entryLiq > 0) (1 - liq / entryLiq) * 100 else 0.0
+      snap.put("pnlPct", pnlPct)
+      snap.put("liqDropPct", liqDropPct)
+      snap.put("at", System.currentTimeMillis())
+      state.put("last", snap)
+      state.put("ticks", state.optInt("ticks") + 1)
+      state.remove("lastError")
+      checkAlarms(snap, pnlPct, liqDropPct)
+      save()
+      notifyLive(snap)
+    } catch (e: Exception) {
+      state.put("lastError", e.message ?: e.javaClass.simpleName)
+      state.put("lastErrorAt", System.currentTimeMillis())
+      save()
+      notifyLive(state.optJSONObject("last"), "Data delayed: ${e.message ?: "network"}. Retrying.")
+    }
+  }
+
+  private fun fetchSnapshot(): JSONObject {
+    val base = cfg.getString("apiBase").trimEnd('/')
+    val q = "token=${enc(cfg.getString("token"))}&pool=${enc(cfg.getString("pool"))}&size=${enc(cfg.getDouble("size").toBigDecimal().toPlainString())}"
+    val conn = URL("$base/api/snapshot?$q").openConnection() as HttpURLConnection
+    conn.connectTimeout = 10_000
+    conn.readTimeout = 10_000
+    conn.setRequestProperty("accept", "application/json")
+    try {
+      val code = conn.responseCode
+      val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+      if (code !in 200..299) throw RuntimeException("proxy $code ${runCatching { JSONObject(body).optString("error") }.getOrDefault("")}".trim())
+      return JSONObject(body)
+    } finally {
+      conn.disconnect()
+    }
+  }
+
+  private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+  private fun save() {
+    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("state", state.toString()).apply()
+  }
+
+  // ---- thresholds -----------------------------------------------------------------------------------------
+
+  private fun checkAlarms(snap: JSONObject, pnlPct: Double, liqDropPct: Double) {
+    val fired = state.optJSONArray("fired") ?: JSONArray().also { state.put("fired", it) }
+    fun already(kind: String) = (0 until fired.length()).any { fired.getJSONObject(it).optString("kind") == kind }
+    val target = cfg.optDouble("targetPct", 0.0)
+    val stop = cfg.optDouble("stopPct", 0.0)
+    val liqAlarm = cfg.optDouble("liqDropPct", 0.0)
+    val sym = cfg.optString("symbol", "token")
+
+    val hits = mutableListOf<Pair<String, String>>()
+    if (target > 0 && pnlPct >= target && !already("target")) hits += "target" to "Target hit · $sym ${pct(pnlPct)}"
+    if (stop > 0 && pnlPct <= -stop && !already("stop")) hits += "stop" to "Stop hit · $sym ${pct(pnlPct)}"
+    if (liqAlarm > 0 && liqDropPct >= liqAlarm && !already("liquidity"))
+      hits += "liquidity" to "Liquidity pulled · $sym pool −${fmt1(liqDropPct)}%"
+
+    for ((kind, title) in hits) {
+      fired.put(
+        JSONObject()
+          .put("kind", kind)
+          .put("at", System.currentTimeMillis())
+          .put("priceUsd", snap.optDouble("priceUsd"))
+          .put("liquidityUsd", snap.optDouble("liquidityUsd"))
+          .put("pnlPct", pnlPct)
+          .put("exitUsd", snap.optDouble("exitUsd")),
+      )
+      val text = "Exit now ≈ ${usd(snap.optDouble("exitUsd"))} for ${qty(cfg.getDouble("size"))} $sym. Pool liquidity ${usd(snap.optDouble("liquidityUsd"))}."
+      val n = NotificationCompat.Builder(this, CH_ALARM)
+        .setSmallIcon(R.drawable.ic_taillight)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText("$text\nTap Exit to close the ride.\nData by CoinGecko API"))
+        .setSubText("Data by CoinGecko API")
+        .setColor(if (kind == "target") 0xFF2BD67B.toInt() else 0xFFFF4D4D.toInt())
+        .setPriority(NotificationCompat.PRIORITY_MAX)
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setVibrate(longArrayOf(0, 400, 200, 400, 200, 700))
+        .setAutoCancel(true)
+        .setContentIntent(openApp("taillight://exit", 11))
+        .addAction(0, "Exit", openApp("taillight://exit", 12))
+        .build()
+      (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_ALARM, n)
+    }
+  }
+
+  // ---- the ongoing notification ---------------------------------------------------------------------------
+
+  private fun notifyLive(snap: JSONObject?, override: String? = null) {
+    if (!running) return
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_LIVE, buildLive(snap, override))
+  }
+
+  private fun buildLive(snap: JSONObject?, override: String?): Notification {
+    val sym = cfg.optString("symbol", "token")
+    val b = NotificationCompat.Builder(this, CH_LIVE)
+      .setSmallIcon(R.drawable.ic_taillight)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
+      .setCategory(NotificationCompat.CATEGORY_STATUS)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+      .setWhen(cfg.optLong("startedAt", System.currentTimeMillis()))
+      .setUsesChronometer(true)
+      .setShowWhen(true)
+      .setSubText("Data by CoinGecko API")
+      .setContentIntent(openApp("taillight://ride", 21))
+      .addAction(0, "Exit", openApp("taillight://exit", 22))
+      .addAction(0, "Refresh", self(ACTION_REFRESH, 23))
+      .addAction(0, "End ride", self(ACTION_STOP, 24))
+
+    if (snap == null) {
+      return b.setContentTitle("$sym ride").setContentText(override ?: "Waiting for data").build()
+    }
+    val price = snap.optDouble("priceUsd")
+    val pnl = snap.optDouble("pnlPct")
+    val liq = snap.optDouble("liquidityUsd")
+    val liqDrop = snap.optDouble("liqDropPct")
+    val exit = snap.optDouble("exitUsd")
+    val impact = snap.optDouble("impactPct")
+    val arrow = if (pnl >= 0) "▲" else "▼"
+    val title = "$sym ${usd(price)}  $arrow ${pct(pnl)}"
+    val line1 = "Exit now ≈ ${usd(exit)} · liq ${usd(liq)}"
+    val target = cfg.optDouble("targetPct", 0.0)
+    val stop = cfg.optDouble("stopPct", 0.0)
+    val liqAlarm = cfg.optDouble("liqDropPct", 0.0)
+    val sample = if (snap.optString("source") == "fixture") "\nSAMPLE DATA (recorded): live key not set on the proxy" else ""
+    val big = buildString {
+      append("Exit now ≈ ${usd(exit)} for ${qty(cfg.getDouble("size"))} $sym (est. ${fmt1(impact)}% impact)\n")
+      append("Pool liquidity ${usd(liq)} (${if (liqDrop > 0) "−" else "+"}${fmt1(abs(liqDrop))}% since start)\n")
+      append("Last 5 min: ${snap.optInt("buys5m")} buys · ${snap.optInt("sells5m")} sells\n")
+      append("Target ${if (target > 0) "+${fmt1(target)}%" else "off"} · Stop ${if (stop > 0) "−${fmt1(stop)}%" else "off"} · Liq alarm ${if (liqAlarm > 0) "−${fmt1(liqAlarm)}%" else "off"}\n")
+      append("Updated ${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(snap.optLong("at", System.currentTimeMillis())))} · Data by CoinGecko API")
+      if (override != null) append("\n$override")
+      append(sample)
+    }
+    return b
+      .setContentTitle(title)
+      .setContentText(override ?: line1)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(big))
+      .setColor(if (pnl >= 0) 0xFF2BD67B.toInt() else 0xFFFF4D4D.toInt())
+      .build()
+  }
+
+  private fun openApp(url: String, req: Int): PendingIntent {
+    val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    return PendingIntent.getActivity(this, req, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
+
+  private fun self(action: String, req: Int): PendingIntent =
+    PendingIntent.getService(this, req, Intent(this, RideService::class.java).setAction(action),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+  private fun ensureChannels() {
+    if (Build.VERSION.SDK_INT < 26) return
+    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    nm.createNotificationChannel(
+      NotificationChannel(CH_LIVE, "Live ride", NotificationManager.IMPORTANCE_LOW).apply {
+        description = "Your open position on the lock screen, refreshed with CoinGecko data"
+        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        setShowBadge(false)
+      },
+    )
+    nm.createNotificationChannel(
+      NotificationChannel(CH_ALARM, "Ride alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+        description = "Target, stop and liquidity alarms"
+        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        enableVibration(true)
+        vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 700)
+        enableLights(true)
+        lightColor = Color.RED
+        setSound(
+          RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+          AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
+        )
+      },
+    )
+  }
+
+  // ---- formatting -----------------------------------------------------------------------------------------
+
+  private fun usd(n: Double): String {
+    if (n.isNaN()) return "$–"
+    val a = abs(n)
+    return when {
+      a >= 1_000_000 -> "$" + DecimalFormat("0.00").format(n / 1_000_000) + "M"
+      a >= 10_000 -> "$" + DecimalFormat("0.0").format(n / 1_000) + "K"
+      a >= 1 -> "$" + DecimalFormat("#,##0.00").format(n)
+      a == 0.0 -> "$0"
+      else -> "$" + java.math.BigDecimal(n).round(java.math.MathContext(4)).stripTrailingZeros().toPlainString()
+    }
+  }
+
+  private fun pct(n: Double) = (if (n >= 0) "+" else "−") + DecimalFormat("0.00").format(abs(n)) + "%"
+  private fun fmt1(n: Double) = DecimalFormat("0.0").format(n)
+  private fun qty(n: Double) = DecimalFormat("#,##0.##").format(n)
+}
