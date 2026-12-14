@@ -28,6 +28,7 @@ const ALLOW = [
   /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}\/info$/,
   /^\/onchain\/search\/pools$/,
   /^\/simple\/price$/,
+  /^\/onchain\/networks\/solana\/tokens\/multi\/[1-9A-HJ-NP-Za-km-z,]{32,1400}$/,
 ]
 
 export function keyMode(): 'pro' | 'demo' | 'fixture' {

@@ -28,7 +28,7 @@ import { ReceiptStep, useReceipt } from '@/utils/use-receipt'
 const BUDGETS = [10, 50, 250, 1000]
 
 export default function Setup() {
-  const { token } = useLocalSearchParams<{ token: string }>()
+  const { token, size: heldSize } = useLocalSearchParams<{ token: string; size?: string }>()
   const router = useRouter()
   const { account, connect } = useSeekerWallet()
   const genesis = useGenesis()
@@ -37,7 +37,7 @@ export default function Setup() {
   const d = q.data
 
   const [budget, setBudget] = useState(50)
-  const [sizeText, setSizeText] = useState('')
+  const [sizeText, setSizeText] = useState(heldSize ?? '')
   const [target, setTarget] = useState(String(AppConfig.defaults.targetPct))
   const [stop, setStop] = useState(String(AppConfig.defaults.stopPct))
   const [liq, setLiq] = useState(String(AppConfig.defaults.liqDropPct))
@@ -46,8 +46,9 @@ export default function Setup() {
 
   const price = d?.pool.priceUsd ?? 0
   useEffect(() => {
-    if (price > 0) setSizeText(String(tokensForUsd(budget, price)))
-  }, [budget, price])
+    // A ride opened from the wallet keeps the real held size until the rider picks a budget chip.
+    if (price > 0 && !heldSize) setSizeText(String(tokensForUsd(budget, price)))
+  }, [budget, price, heldSize])
   const size = Number(sizeText) || 0
 
   // Same x*y=k estimate the server uses, so the number here matches the lock screen.
@@ -174,7 +175,14 @@ export default function Setup() {
         <Text style={appStyles.label}>Your position</Text>
         <View style={[appStyles.row, { flexWrap: 'wrap' }]}>
           {BUDGETS.map((b) => (
-            <Pressable key={b} style={[appStyles.chip, budget === b && appStyles.chipOn]} onPress={() => setBudget(b)}>
+            <Pressable
+              key={b}
+              style={[appStyles.chip, budget === b && appStyles.chipOn]}
+              onPress={() => {
+                setBudget(b)
+                if (price > 0) setSizeText(String(tokensForUsd(b, price)))
+              }}
+            >
               <Text style={appStyles.chipText}>${b}</Text>
             </Pressable>
           ))}

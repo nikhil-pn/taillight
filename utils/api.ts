@@ -140,6 +140,17 @@ export interface SwapResult {
   cluster: 'mainnet-beta'
 }
 
+export interface Holding {
+  mint: string
+  amount: number
+  decimals: number
+  symbol: string | null
+  name: string | null
+  imageUrl: string | null
+  priceUsd: number | null
+  valueUsd: number | null
+}
+
 export interface SeekerCheck {
   wallet: string
   genesis: boolean
@@ -188,5 +199,7 @@ export const api = {
     ),
   exitExecute: (signedTransaction: string, requestId: string) =>
     call<SwapResult>('/api/exit', { method: 'POST', body: JSON.stringify({ signedTransaction, requestId }) }),
+  holdings: (wallet: string) =>
+    call<{ wallet: string; holdings: Holding[]; source: Source | 'unpriced' }>(`/api/holdings?wallet=${wallet}`),
   seeker: (wallet: string) => call<SeekerCheck>(`/api/seeker?wallet=${wallet}`),
 }

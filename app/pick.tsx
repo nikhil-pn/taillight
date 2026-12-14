@@ -4,10 +4,11 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { Attribution } from '@/components/attribution'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { AppConfig } from '@/constants/app-config'
 import { appStyles, colors } from '@/constants/app-styles'
-import { api, TrendingPool } from '@/utils/api'
-import { pct, usd } from '@/utils/format'
+import { api, Holding, TrendingPool } from '@/utils/api'
+import { pct, qty, usd } from '@/utils/format'
 
 const isMint = (s: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s.trim())
 
@@ -16,7 +17,16 @@ export default function Pick() {
   const [paste, setPaste] = useState('')
   const trending = useQuery({ queryKey: ['trending'], queryFn: api.trending, staleTime: 60_000 })
 
-  const open = (token: string) => router.push({ pathname: '/setup', params: { token } })
+  const { account } = useSeekerWallet()
+  const holdings = useQuery({
+    queryKey: ['holdings', account?.address],
+    queryFn: () => api.holdings(account!.address),
+    enabled: !!account,
+    staleTime: 30_000,
+  })
+
+  const open = (token: string, size?: number) =>
+    router.push({ pathname: '/setup', params: size ? { token, size: String(size) } : { token } })
 
   return (
     <FlatList
@@ -26,6 +36,20 @@ export default function Pick() {
       keyExtractor={(p) => p.pool}
       ListHeaderComponent={
         <View style={{ gap: 14 }}>
+          {account ? (
+            <View style={appStyles.card} testID="holdings">
+              <Text style={appStyles.label}>Ride a token you hold (Solana mainnet)</Text>
+              {holdings.isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+              {holdings.error ? <Text style={appStyles.textDanger}>{(holdings.error as Error).message}</Text> : null}
+              {holdings.data && holdings.data.holdings.length === 0 ? (
+                <Text style={appStyles.muted}>This wallet holds no SPL tokens on mainnet. Pick one below instead.</Text>
+              ) : null}
+              {(holdings.data?.holdings ?? []).slice(0, 6).map((h) => (
+                <HoldingRow key={h.mint} h={h} onPress={() => open(h.mint, h.amount)} />
+              ))}
+            </View>
+          ) : null}
+
           <Pressable
             style={[appStyles.card, { borderColor: colors.accent }]}
             onPress={() => open(AppConfig.skr.mint)}
@@ -103,6 +127,29 @@ function PoolRow({ p, onPress }: { p: TrendingPool; onPress: () => void }) {
           {pct(h1, 1)} 1h
         </Text>
       </View>
+    </Pressable>
+  )
+}
+
+function HoldingRow({ h, onPress }: { h: Holding; onPress: () => void }) {
+  return (
+    <Pressable style={[appStyles.between, { paddingVertical: 6 }]} onPress={onPress} testID={`holding-${h.mint}`}>
+      <View style={[appStyles.row, { flex: 1 }]}>
+        {h.imageUrl ? (
+          <Image source={{ uri: h.imageUrl }} style={{ width: 28, height: 28, borderRadius: 14 }} />
+        ) : (
+          <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.cardHigh }} />
+        )}
+        <View style={{ flex: 1 }}>
+          <Text style={appStyles.text} numberOfLines={1}>
+            {h.symbol ?? `${h.mint.slice(0, 4)}…${h.mint.slice(-4)}`}
+          </Text>
+          <Text style={appStyles.muted} numberOfLines={1}>
+            {qty(h.amount)} held
+          </Text>
+        </View>
+      </View>
+      <Text style={appStyles.num}>{h.valueUsd !== null ? usd(h.valueUsd) : 'no price'}</Text>
     </Pressable>
   )
 }
