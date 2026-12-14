@@ -143,6 +143,8 @@ class RideService : Service() {
       save()
     }
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    // A finished ride should not leave a stale "Exit now" alarm behind on the lock screen.
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(ID_ALARM)
     stopSelf()
   }
 
