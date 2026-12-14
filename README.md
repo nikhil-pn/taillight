@@ -15,13 +15,13 @@ template) with a Kotlin foreground service. Wallet flow through **Seeker Connect
 - Site, privacy and terms: https://taillight-app.vercel.app
 - Demo video (3 min): _link added at submission_
 
-| Lock screen | Expanded | Alarm, phone locked | Ride |
+| Lock screen: real crash replay + stop alarm | Pick: your tokens, replay, SKR, trending | Exit: real Jupiter quote | Replay ride |
 |---|---|---|---|
-| ![lock screen](docs/screenshots/00-lockscreen.png) | ![expanded notification](docs/screenshots/00b-lockscreen-expanded.png) | ![alarm on the lock screen](docs/screenshots/05b-lockscreen-alarm.png) | ![ride](docs/screenshots/04-ride.png) |
+| ![replay alarm on the lock screen](docs/screenshots/07-replay-lockscreen-alarm.png) | ![pick](docs/screenshots/02c-pick-holdings-replay.png) | ![exit with Jupiter quote](docs/screenshots/06b-exit-jupiter.png) | ![replay ride](docs/screenshots/07b-replay-ride.png) |
 
 More in [`docs/screenshots/`](docs/screenshots/) (connect, picker, setup with CoinGecko token info, heads-up alarm, exit).
-Taken on an Android 14 emulator with fakewallet, before the server had a live CoinGecko key, so the numbers are the
-recorded sample and the receipts did not land (the fee payer was not funded yet).
+Taken on an Android 14 emulator with fakewallet (v1.1.0). The replay prices are real recorded CoinGecko candles; the
+SKR exit shows the recorded sample price next to a live Jupiter quote, taken before the server had a live CoinGecko key.
 
 ## Why a phone
 
