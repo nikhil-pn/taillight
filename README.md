@@ -38,7 +38,7 @@ You need an Android phone or emulator (Android 10+). No SOL, no real wallet and 
    **Start ride · sign receipt**, allow notifications when Android asks, and approve the signature.
 3. **Lock the phone.** The ride sits on the lock screen and updates every 30 s. To see an alarm without waiting for
    the market, unlock, scroll to the bottom of the ride and tap **Test the alarm** (it is labelled as a test). Tap
-   **Exit** on the alarm or the ride, then **End ride · sign receipt**. Past rides are in **History**.
+   **Exit** on the alarm or the ride, then **End ride · sign receipt**. Past rides are listed under **Recent rides** on the home screen.
 
 The start and end receipts are devnet Memo transactions: your wallet signs, the Taillight server pays the fee, so
 an empty wallet works. Each receipt has a link to Solana Explorer.
