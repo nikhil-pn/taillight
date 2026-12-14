@@ -34,11 +34,20 @@ Spec: `~/hackathons/coingecko-longtail-2026/research/IDEAS.md` (Taillight sectio
 - Emulator: `~/Android/Sdk/emulator/emulator -avd seeker -no-window -no-audio -no-snapshot -gpu swiftshader_indirect`;
   `adb shell locksettings set-disabled false` to get a real lock screen.
 
-## Next
-- Signed release APK (arm64-v8a + x86_64): verify signer, cold install on a wiped emulator, lock-screen screenshot,
-  GitHub Release `v1.0.0`.
+- 14 Dec ~14:15 IST: **signed release APK** (arm64-v8a + x86_64, cert SHA-256 3a79ee4b…b1db) cold-installed twice on a wiped
+  emulator: connect, notification permission prompt, signed start receipt, lock-screen notification (collapsed +
+  expanded), test alarm on the lock screen, exit + end receipt, all notifications cleared on end.
+  **GitHub Release v1.0.0** has `taillight-1.0.0.apk` (sha256 935c6214…9d4b); copy in `~/hackathons/coingecko-longtail-2026/release/`.
 
-## Blocked on the owner
+## Next
+- Owner steps below, then: re-shoot `docs/screenshots/04-ride.png` + lock screen with live data and a landed receipt,
+  record the video (`docs/VIDEO-SCRIPT.md`), paste its link in README + `docs/SUBMISSION.md`.
+- Optional polish if time: live-ride title is truncated on the collapsed lock-screen card ("SKR $0.008561 ▲ +…").
+
+## Blocked on the owner (in this order)
 - CoinGecko Demo API key → `vercel env add COINGECKO_DEMO_KEY production` then redeploy (until then the app shows recorded sample data).
 - Devnet SOL for the fee payer: RPC airdrop is closed ("faucet is closed on this cluster"); use https://faucet.solana.com (GitHub login) for
   `HyFVtqiHhTN1EadzM1yEm2tYXcvcC8dvMoJpfe9MBqK9`. Until funded, receipts are signed by the wallet but cannot land (the app says so).
+- Voice-over for the video (script in `docs/VIDEO-SCRIPT.md`).
+- Make the repo public: `gh repo edit nikhil-pn/taillight --visibility public --accept-visibility-change-consequences`.
+- Submit on Superteam Earn (answers drafted in `docs/SUBMISSION.md`; confirm the X handle).
