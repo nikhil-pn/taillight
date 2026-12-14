@@ -3,7 +3,7 @@ import { createSolanaDevnet, SolanaCluster } from '@wallet-ui/react-native-kit'
 
 // The proxy that holds the CoinGecko key and pays devnet receipt fees. Override at build time with
 // EXPO_PUBLIC_TAILLIGHT_API (see .env.example). No API key is ever bundled into the app.
-const SITE = 'https://taillight.exprmnts.fun'
+const SITE = 'https://taillight-app.vercel.app'
 
 export class AppConfig {
   static identity: DappIdentity = { name: 'Taillight', uri: SITE, icon: 'icon.png' }
