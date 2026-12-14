@@ -1,5 +1,5 @@
 {
-  "name": "longtail-app",
+  "name": "taillight",
   "scripts": {
     "android": "expo run:android",
     "android:build": "expo prebuild -p android",
@@ -20,9 +20,8 @@
     "test:watch": "vitest",
     "web": "expo start --web"
   },
-  "displayName": "Expo Kit Minimal example",
-  "description": "A minimal template for building a Solana mobile app with Expo, React Native, and Solana Kit.",
-  "usecase": "Mobile",
+  "displayName": "Taillight",
+  "description": "Your open Solana trade, live on the Android lock screen. Data by CoinGecko API.",
   "keywords": [
     "expo",
     "mobile-wallet-adapter",
