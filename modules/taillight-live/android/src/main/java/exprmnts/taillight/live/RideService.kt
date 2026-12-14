@@ -83,7 +83,7 @@ class RideService : Service() {
         // Lets a rider (or a judge) hear and see the alarm without waiting for the market to move.
         if (running) {
           val snap = state.optJSONObject("last") ?: JSONObject()
-          postAlarm("test", "Test alarm · ${cfg.optString("symbol", "token")}", snap)
+          postAlarm("test", "TEST ALARM ${cfg.optString("symbol", "token")}", snap)
         }
         return START_STICKY
       }
@@ -218,10 +218,10 @@ class RideService : Service() {
     val sym = cfg.optString("symbol", "token")
 
     val hits = mutableListOf<Pair<String, String>>()
-    if (target > 0 && pnlPct >= target && !already("target")) hits += "target" to "Target hit · $sym ${pct(pnlPct)}"
-    if (stop > 0 && pnlPct <= -stop && !already("stop")) hits += "stop" to "Stop hit · $sym ${pct(pnlPct)}"
+    if (target > 0 && pnlPct >= target && !already("target")) hits += "target" to "TARGET ${pct1(pnlPct)} $sym"
+    if (stop > 0 && pnlPct <= -stop && !already("stop")) hits += "stop" to "STOP ${pct1(pnlPct)} $sym"
     if (liqAlarm > 0 && liqDropPct >= liqAlarm && !already("liquidity"))
-      hits += "liquidity" to "Liquidity pulled · $sym pool −${fmt1(liqDropPct)}%"
+      hits += "liquidity" to "LIQ −${fmt1(liqDropPct)}% $sym"
 
     for ((kind, title) in hits) {
       fired.put(
@@ -239,15 +239,15 @@ class RideService : Service() {
 
   private fun postAlarm(kind: String, rawTitle: String, snap: JSONObject) {
     if (!::cfg.isInitialized) return
-    val title = if (cfg.optBoolean("replay", false)) "REPLAY · $rawTitle" else rawTitle
+    val title = rawTitle
     val sym = cfg.optString("symbol", "token")
-    val text = "Exit now ≈ ${usd(snap.optDouble("exitUsd"))} for ${qty(cfg.getDouble("size"))} $sym. Pool liquidity ${usd(snap.optDouble("liquidityUsd"))}."
+    val text = "Exit ≈ ${usd(snap.optDouble("exitUsd"))} · tap Sell. Liquidity ${usd(snap.optDouble("liquidityUsd"))}."
     val n = NotificationCompat.Builder(this, CH_ALARM)
       .setSmallIcon(R.drawable.ic_taillight)
       .setContentTitle(title)
       .setContentText(text)
       .setStyle(NotificationCompat.BigTextStyle().bigText("$text\nTap Sell or exit: Jupiter quote and swap, then the end receipt.\nData by CoinGecko API"))
-      .setSubText("Data by CoinGecko API")
+      .setSubText(if (cfg.optBoolean("replay", false)) "REPLAY · CoinGecko" else "CoinGecko API")
       .setColor(if (kind == "target") 0xFF2BD67B.toInt() else 0xFFFF4D4D.toInt())
       .setPriority(NotificationCompat.PRIORITY_MAX)
       .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -299,8 +299,9 @@ class RideService : Service() {
     val exit = snap.optDouble("exitUsd")
     val impact = snap.optDouble("impactPct")
     val arrow = if (pnl >= 0) "▲" else "▼"
-    val title = (if (snap.optString("source") == "replay") "REPLAY · " else "") + "$sym $arrow ${pct(pnl)} · ${usd(price)}"
-    val line1 = "Exit now ≈ ${usd(exit)} · liq ${usd(liq)}"
+    // The collapsed lock-screen card has room for ~18 characters of title: keep it to the symbol and the P/L.
+    val title = "$sym $arrow ${pct1(pnl)}"
+    val line1 = "${usd(price)} · exit ≈ ${usd(exit)} · liq ${usd(liq)}"
     val target = cfg.optDouble("targetPct", 0.0)
     val stop = cfg.optDouble("stopPct", 0.0)
     val liqAlarm = cfg.optDouble("liqDropPct", 0.0)
@@ -322,6 +323,7 @@ class RideService : Service() {
       .setContentTitle(title)
       .setContentText(override ?: line1)
       .setStyle(NotificationCompat.BigTextStyle().bigText(big))
+      .setSubText(if (snap.optString("source") == "replay") "REPLAY · CoinGecko" else "CoinGecko API")
       .setColor(if (pnl >= 0) 0xFF2BD67B.toInt() else 0xFFFF4D4D.toInt())
       .build()
   }
@@ -380,6 +382,7 @@ class RideService : Service() {
   }
 
   private fun pct(n: Double) = (if (n >= 0) "+" else "−") + DecimalFormat("0.00").format(abs(n)) + "%"
+  private fun pct1(n: Double) = (if (n >= 0) "+" else "−") + DecimalFormat("0.0").format(abs(n)) + "%"
   private fun fmt1(n: Double) = DecimalFormat("0.0").format(n)
   private fun qty(n: Double) = DecimalFormat("#,##0.##").format(n)
 }
