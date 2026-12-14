@@ -5,21 +5,20 @@ Recorded from the Android emulator (or a phone) with fakewallet, screen captured
 Rule from the judges' lens: **the first 10 seconds are the lock screen**, with the ride already live.
 
 Before recording: server has a live CoinGecko key (otherwise the notification says "Sample data"), the fee payer has
-devnet SOL (so receipts land and the Explorer link opens), a ride on a trending long-tail token has been running for
-a few minutes, and Do Not Disturb is off so the alarm sound plays.
+devnet SOL (so receipts land and the Explorer link opens), start **Ride a real crash** about 30 s before recording (the stop alarm fires ~40 s after start), and Do Not Disturb is off so the alarm sound plays.
 
 | Time | On screen | Voice (owner) |
 |---|---|---|
-| 0:00–0:12 | Locked phone. The Taillight notification: `PUNCH $0.00187 ▼ −3.10%`, "Exit now ≈ $48.20 · liq $306K", the ride timer counting. Wait for one refresh so the numbers change on camera. | "This is my trade. I'm not in any app. It's on my lock screen, updating every thirty seconds from the CoinGecko API." |
-| 0:12–0:25 | Expand the notification: liquidity change since start, buys vs sells in the last 5 minutes, alarm lines, "Data by CoinGecko API". | "Price, profit since I entered, how much liquidity is left in the pool, and what I'd actually get if I sold right now." |
-| 0:25–0:40 | Title card or plain text over the lock screen: "Long-tail trades go wrong in minutes." | "Long-tail Solana tokens move in minutes. Liquidity gets pulled. Today you keep reopening a DEX tab. Alerts ping once and disappear. Taillight keeps the position in front of you." |
-| 0:40–1:05 | Unlock → Taillight home → **Connect with Seeker** → fakewallet **Authorize** → back, wallet card shows the address and the Seeker Genesis check. | "Connect once with Seeker Connect. On a Seeker, Genesis Token holders get a faster, fifteen-second refresh." |
-| 1:05–1:30 | **Start a ride** → picker: trending Solana pools from CoinGecko, **Ride SKR** at the top → pick one → setup screen: GT score, mint and freeze authority, top-10 holders. | "Pick a token: what's trending on CoinGecko, SKR in one tap, or paste a mint. Before you ride, CoinGecko's token info: score, mint and freeze authority, how much the top ten wallets hold." |
-| 1:30–1:50 | Pick $50, show "Selling it all now ≈ $49.86 (0.27% impact)", alarms +10 / −5 / liquidity −25. **Start ride · sign receipt** → fakewallet **Authorize** → ride screen. | "Set a target, a stop, and a liquidity alarm. Start the ride. My wallet signs a receipt; Taillight pays the devnet fee, so even an empty wallet works." |
-| 1:50–2:05 | Ride screen: big price, sparkline with the entry line, "If you sold now", tap **Start receipt on devnet** → Explorer shows the memo. | "The receipt is a real Solana transaction with the CoinGecko price in it." |
-| 2:05–2:25 | Lock the phone. Ride on the lock screen. Then the alarm: heads-up, sound, red, "Stop hit · … Exit now ≈ $…" (a real one if the market moved; otherwise use **Test the alarm**, and say it's a test). | "When a line is crossed, it rings, even with the phone locked." (If test: "Here I'm firing a test alarm so you can see it.") |
-| 2:25–2:40 | Tap **Exit** on the alarm → exit screen with the estimate → **End ride · sign receipt** → Ride closed, result, end receipt link. | "Tap Exit, sign, and the ride closes with an end receipt: exit price and result, on chain." |
-| 2:40–2:50 | Back to home / History, then the site URL and "github.com/nikhil-pn/taillight · APK in Releases". | "Taillight. Your trade on your lock screen. Native Android, built on the CoinGecko API and Solana. The APK is in the repo." |
+| 0:00–0:12 | Locked phone, the live ride card: `ORDILINK ▼ −13.7%`, "REPLAY · CoinGecko", exit ≈ $85. At ~0:08 the **STOP −11.0% ORDILINK** alarm drops in red with the alarm sound. Burned caption: "Your trade, on your lock screen." | "This trade just hit my stop, and my phone was locked. This is a real crash: ORDILINK fell forty-nine percent in thirty-five minutes yesterday. Taillight is replaying CoinGecko's minute candles through the same engine." |
+| 0:12–0:25 | Expand the alarm and the ride card: exit estimate, liquidity, "Data by CoinGecko API". | "Price, profit or loss, how much liquidity is in the pool, and what I'd get if I sold right now." |
+| 0:25–0:35 | Unlock → home: one line of text over it, "Long-tail trades go wrong in minutes." | "Long-tail Solana tokens move in minutes. Alerts ping once and vanish. Taillight keeps the position in front of you." |
+| 0:35–0:45 | **Connect with Seeker** → wallet **Authorize** (cut to under 2 s) → wallet card with the Genesis check. | "Connect once with Seeker Connect. Genesis Token holders get a faster refresh." |
+| 0:45–1:10 | **Start a ride** → picker: **Ride a token you hold** (if the recording wallet holds tokens), Replay, **Ride SKR**, trending pools → SKR setup: GT score, mint/freeze authority, top-10 holders, size, alarms. | "Start from a token you actually hold, SKR in one tap, or anything trending on CoinGecko. Before you ride: CoinGecko's safety info." |
+| 1:10–1:30 | **Start ride · sign receipt** → wallet approve → ride screen → **Start receipt on devnet** → Explorer. | "My wallet signs a start receipt. Taillight pays the devnet fee, so even an empty wallet works." |
+| 1:30–1:50 | Lock the phone: the live SKR ride ticking on the lock screen (wait for one refresh on camera). | "It stays on the lock screen and refreshes from the CoinGecko API, with the app closed." |
+| 1:50–2:25 | Tap **Sell** on the notification → exit screen: our estimate next to the **real Jupiter quote** ("via …, price impact …"). If the wallet holds the tokens: **Sell** → wallet approve → swap link (only with the owner's OK, real money). Otherwise show the quote and the honest note. | "Sell is real: a live Jupiter quote for my exact size, next to our estimate from the CoinGecko pool. One signature in my wallet and it's sold on mainnet." |
+| 2:25–2:40 | **End ride · sign receipt** → Ride closed, result, receipt link. | "The ride closes with an end receipt on chain." |
+| 2:40–2:50 | Home / Recent rides, then "github.com/nikhil-pn/taillight · APK in Releases". | "Taillight. Your trade on your lock screen. Native Android on CoinGecko and Solana." |
 
 Notes
 - Keep every on-screen number real (live key on, or say "sample data" out loud if it is on screen).

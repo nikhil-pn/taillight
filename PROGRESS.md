@@ -30,6 +30,12 @@ Spec: `~/hackathons/coingecko-longtail-2026/research/IDEAS.md` (Taillight sectio
   expanded), test alarm on the lock screen, exit + end receipt, all notifications cleared on end.
   **GitHub Release v1.0.0** has `taillight-1.0.0.apk` (sha256 935c6214…9d4b); copy in `~/hackathons/coingecko-longtail-2026/release/`.
 
+- 15 Dec ~05:30 IST: **v1.1.0** after an independent judge panel scored v1.0.0 56/100. Added: real exit via
+  Jupiter Swap V2 (`/api/exit`, quote + wallet-signed swap + execute), ride a token you hold (`/api/holdings`,
+  mainnet RPC + CoinGecko tokens/multi), replay of a real crash (`/api/snapshot?replay=…`,
+  `server/fixtures/replay-crash.json`), red full-screen-capable alarms with a Sell action, short lock-screen titles,
+  `store/LISTING.md`. Release v1.1.0 published; tested on the emulator (replay alarm locked, SKR ride, Jupiter quote).
+
 ## Build notes (read before building)
 - Non-interactive shells have node 18: `export PATH=~/.nvm/versions/node/v24.14.1/bin:$PATH`, and `./gradlew --stop` if a daemon
   was started with the old PATH (bundle step fails with `configs.toReversed is not a function`).
