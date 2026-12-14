@@ -1,0 +1,188 @@
+import { useQuery } from '@tanstack/react-query'
+import * as Haptics from 'expo-haptics'
+import { useRouter } from 'expo-router'
+import { useState } from 'react'
+import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { Attribution } from '@/components/attribution'
+import { appStyles, colors } from '@/constants/app-styles'
+import { TaillightLive } from '@/modules/taillight-live'
+import { api } from '@/utils/api'
+import { duration, pct, qty, usd } from '@/utils/format'
+import { Ride, saveRide } from '@/utils/rides'
+import { useLiveRide } from '@/utils/use-live-ride'
+import { ReceiptStep, useReceipt } from '@/utils/use-receipt'
+
+export default function Exit() {
+  const router = useRouter()
+  const { ride, live, loaded } = useLiveRide(5000)
+  const { sign, account } = useReceipt()
+  const [step, setStep] = useState<ReceiptStep>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<Ride | null>(null)
+  const snap = useQuery({
+    queryKey: ['snapshot', ride?.token, ride?.pool, ride?.size],
+    queryFn: () => api.snapshot(ride!.token, ride!.pool, ride!.size),
+    enabled: !!ride && !done,
+    refetchInterval: 15_000,
+  })
+
+  if (done) return <Done ride={done} onClose={() => router.dismissTo('/')} />
+  if (!loaded) return <View style={appStyles.screen} />
+  if (!ride)
+    return (
+      <View style={[appStyles.screen, { padding: 16 }]}>
+        <Text style={appStyles.text}>No ride is open.</Text>
+      </View>
+    )
+
+  const s = snap.data
+  const pnl = s ? (s.priceUsd / ride.entryPriceUsd - 1) * 100 : null
+  const busy = step === 'building' || step === 'signing' || step === 'landing'
+
+  async function exit() {
+    setError(null)
+    try {
+      const r = await sign(
+        {
+          kind: 'exit',
+          token: ride!.token,
+          pool: ride!.pool,
+          size: ride!.size,
+          symbol: ride!.symbol,
+          entryPriceUsd: ride!.entryPriceUsd,
+        },
+        setStep,
+      )
+      if (!r.signed) {
+        setError(r.error)
+        return
+      }
+      TaillightLive.stop()
+      const ended: Ride = {
+        ...ride!,
+        endedAt: Date.now(),
+        exitPriceUsd: r.draft.priceUsd,
+        exitUsd: r.draft.exitUsd,
+        pnlPct: r.draft.pnlPct ?? undefined,
+        exitReceipt: r.receipt,
+        alarms: (live?.fired ?? []).map((a) => ({ kind: a.kind, at: a.at, pnlPct: a.pnlPct })),
+      }
+      await saveRide(ended)
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
+      if (r.error) setError(`Ride closed, but the end receipt did not land: ${r.error}`)
+      setDone(ended)
+    } catch (e: any) {
+      setStep('error')
+      setError(String(e?.message ?? e))
+    }
+  }
+
+  return (
+    <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll}>
+      <View style={appStyles.card}>
+        <Text style={appStyles.label}>
+          Exit {qty(ride.size)} {ride.symbol}
+        </Text>
+        {s ? (
+          <>
+            <Text style={appStyles.big}>{usd(s.exitUsd)}</Text>
+            <Text style={appStyles.muted}>
+              Estimated proceeds if sold into {s.poolName} now ({s.impactPct.toFixed(2)}% impact + fee, x·y=k on
+              CoinGecko&apos;s pool reserve).
+            </Text>
+            <View style={appStyles.between}>
+              <Text style={appStyles.text}>Price now</Text>
+              <Text style={appStyles.num}>{usd(s.priceUsd)}</Text>
+            </View>
+            <View style={appStyles.between}>
+              <Text style={appStyles.text}>Entry</Text>
+              <Text style={appStyles.num}>{usd(ride.entryPriceUsd)}</Text>
+            </View>
+            <View style={appStyles.between}>
+              <Text style={appStyles.text}>Result</Text>
+              <Text style={[appStyles.num, (pnl ?? 0) >= 0 ? appStyles.textSuccess : appStyles.textDanger]}>
+                {pct(pnl)}
+              </Text>
+            </View>
+            <View style={appStyles.between}>
+              <Text style={appStyles.text}>Pool liquidity</Text>
+              <Text style={appStyles.num}>{usd(s.liquidityUsd)}</Text>
+            </View>
+          </>
+        ) : snap.error ? (
+          <Text style={appStyles.textDanger}>{(snap.error as Error).message}</Text>
+        ) : (
+          <ActivityIndicator color={colors.accent} />
+        )}
+      </View>
+
+      <View style={[appStyles.card, { backgroundColor: colors.cardHigh }]}>
+        <Text style={appStyles.label}>What signing does</Text>
+        <Text style={appStyles.muted}>
+          Closes the ride and writes an end receipt to Solana devnet: the CoinGecko exit price, your result and the
+          estimate. Taillight pays the fee. This build does not sell your tokens: swapping on mainnet is left to your
+          wallet or DEX, by design.
+        </Text>
+      </View>
+
+      {error ? <Text style={appStyles.textDanger}>{error}</Text> : null}
+      <Pressable
+        style={[appStyles.button, { opacity: busy || !account ? 0.6 : 1 }]}
+        disabled={busy || !account}
+        onPress={exit}
+        testID="sign-exit"
+      >
+        <Text style={appStyles.buttonText}>
+          {step === 'building'
+            ? 'Preparing receipt…'
+            : step === 'signing'
+              ? 'Approve in your wallet…'
+              : step === 'landing'
+                ? 'Writing receipt to devnet…'
+                : account
+                  ? 'End ride · sign receipt'
+                  : 'Connect a wallet first'}
+        </Text>
+      </Pressable>
+      <Attribution source={s?.source} />
+    </ScrollView>
+  )
+}
+
+function Done({ ride, onClose }: { ride: Ride; onClose: () => void }) {
+  const up = (ride.pnlPct ?? 0) >= 0
+  return (
+    <ScrollView style={appStyles.screen} contentContainerStyle={appStyles.scroll}>
+      <View style={[appStyles.card, { borderColor: up ? colors.up : colors.down }]}>
+        <Text style={appStyles.label}>Ride closed</Text>
+        <Text style={appStyles.h2}>
+          {qty(ride.size)} {ride.symbol} · {duration((ride.endedAt ?? Date.now()) - ride.startedAt)}
+        </Text>
+        <Text style={[appStyles.big, up ? appStyles.textSuccess : appStyles.textDanger]} testID="exit-result">
+          {pct(ride.pnlPct)}
+        </Text>
+        <Text style={appStyles.muted}>
+          {usd(ride.entryPriceUsd)} → {usd(ride.exitPriceUsd)} · exit estimate {usd(ride.exitUsd)}
+        </Text>
+      </View>
+      {ride.exitReceipt ? (
+        <Pressable
+          style={appStyles.buttonGhost}
+          onPress={() => Linking.openURL(ride.exitReceipt!.explorer)}
+          testID="exit-receipt-link"
+        >
+          <Text style={appStyles.buttonGhostText}>End receipt on Solana Explorer (devnet)</Text>
+        </Pressable>
+      ) : null}
+      {ride.entryReceipt ? (
+        <Pressable style={appStyles.buttonGhost} onPress={() => Linking.openURL(ride.entryReceipt!.explorer)}>
+          <Text style={appStyles.buttonGhostText}>Start receipt</Text>
+        </Pressable>
+      ) : null}
+      <Pressable style={appStyles.button} onPress={onClose}>
+        <Text style={appStyles.buttonText}>Done</Text>
+      </Pressable>
+      <Attribution source={ride.source} />
+    </ScrollView>
+  )
+}
