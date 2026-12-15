@@ -102,3 +102,38 @@ export function securityLines(info: any): { gtScore: number | null; mintAuthorit
 export function isAddress(s: unknown): s is string {
   return typeof s === 'string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s)
 }
+
+export interface BigSell {
+  usd: number
+  pctOfPool: number
+  at: string
+  wallet: string
+  tx: string
+}
+
+/**
+ * The biggest single sell of the ride's token in the last `windowMin` minutes, from CoinGecko's
+ * pools/{pool}/trades. A sell is a trade whose from_token is the token. Its size is shown against the pool's
+ * liquidity, because one wallet dumping 3% of the pool moves a thin long-tail price more than any chart line.
+ */
+export function biggestSell(trades: any[], token: string, liquidityUsd: number, nowMs: number, windowMin = 5): BigSell | null {
+  let best: BigSell | null = null
+  for (const t of trades ?? []) {
+    const a = t?.attributes
+    if (!a || a.from_token_address !== token) continue
+    const at = Date.parse(a.block_timestamp)
+    if (!Number.isFinite(at) || nowMs - at > windowMin * 60_000 || at - nowMs > 60_000) continue
+    const usd = Number(a.volume_in_usd)
+    if (!Number.isFinite(usd) || usd <= 0) continue
+    if (!best || usd > best.usd) {
+      best = {
+        usd,
+        pctOfPool: liquidityUsd > 0 ? (usd / liquidityUsd) * 100 : 0,
+        at: a.block_timestamp,
+        wallet: String(a.tx_from_address ?? ''),
+        tx: String(a.tx_hash ?? ''),
+      }
+    }
+  }
+  return best
+}

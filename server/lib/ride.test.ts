@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { exitEstimate, poolSnapshot, deepestPool, securityLines, isAddress } from './ride.ts'
+import { exitEstimate, poolSnapshot, deepestPool, securityLines, isAddress, biggestSell } from './ride.ts'
 
 const SKR = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
 const tok = JSON.parse(readFileSync(new URL(`../fixtures/token-${SKR}.json`, import.meta.url), 'utf8'))
@@ -46,4 +46,26 @@ test('security lines pass CoinGecko values through', () => {
 
 test('address check', () => {
   assert.ok(isAddress(SKR)); assert.ok(!isAddress('../../etc')); assert.ok(!isAddress('0x12'))
+})
+
+test('biggestSell picks the largest sell of the token in the window, sized against the pool', () => {
+  const now = Date.parse('2026-12-15T01:30:00Z')
+  const t = (from: string, usd: number, at: string, tx = 'x') => ({
+    attributes: { from_token_address: from, volume_in_usd: String(usd), block_timestamp: at, tx_from_address: 'W', tx_hash: tx },
+  })
+  const TOKEN = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
+  const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+  const trades = [
+    t(USDC, 9000, '2026-12-15T01:29:00Z'), // a buy: ignored
+    t(TOKEN, 500, '2026-12-15T01:28:00Z', 'a'),
+    t(TOKEN, 4000, '2026-12-15T01:27:30Z', 'b'),
+    t(TOKEN, 99999, '2026-12-15T01:10:00Z'), // too old
+    t(TOKEN, NaN, '2026-12-15T01:29:30Z'),
+  ]
+  const b = biggestSell(trades, TOKEN, 200_000, now)!
+  assert.equal(b.usd, 4000)
+  assert.equal(b.tx, 'b')
+  assert.equal(b.pctOfPool, 2)
+  assert.equal(biggestSell([], TOKEN, 1, now), null)
+  assert.equal(biggestSell(trades, TOKEN, 0, now)!.pctOfPool, 0)
 })
