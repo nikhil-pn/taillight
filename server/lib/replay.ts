@@ -31,7 +31,8 @@ export function replayInfo() {
 
 export function replaySnapshot(step: number, size: number) {
   const r = recording()
-  const i = Math.max(0, Math.min(r.candles.length - 1, Math.floor(step)))
+  const n = Number.isFinite(step) ? Math.floor(step) : 0
+  const i = Math.max(0, Math.min(r.candles.length - 1, n))
   const c = r.candles[i]
   const back = r.candles[Math.max(0, i - 5)]
   const exit = exitEstimate(size, Number(c.c), Number(r.liquidityUsd))
