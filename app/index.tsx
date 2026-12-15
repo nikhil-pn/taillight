@@ -71,7 +71,7 @@ export default function Home() {
           <Text style={appStyles.text}>
             3. Lock your phone. The ride stays on the lock screen and refreshes every 30 s.
           </Text>
-          <Text style={appStyles.text}>4. When a line is crossed it rings. Tap Exit, sign the end receipt.</Text>
+          <Text style={appStyles.text}>4. When a line is crossed it rings until you answer. Sell all or half, then sign the end receipt.</Text>
         </View>
 
         {past.length ? (
