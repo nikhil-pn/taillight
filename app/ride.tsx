@@ -125,11 +125,23 @@ export default function RideScreen() {
 
       <View style={appStyles.card}>
         <Text style={appStyles.label}>If you sold now</Text>
-        <Text style={appStyles.big}>{usd(last?.exitUsd ?? ride.entryExitUsd)}</Text>
-        <Text style={appStyles.muted}>
-          Marked at {usd(last?.markUsd)}; {last ? `${last.impactPct.toFixed(2)}% lost to price impact and fee` : ''}.
-          Our estimate from the pool reserve (x·y=k), not a quote.
-        </Text>
+        {last?.jupiterOutUsd ? (
+          <>
+            <Text style={appStyles.big}>{usd(last.jupiterOutUsd)}</Text>
+            <Text style={appStyles.muted}>
+              Jupiter's quote for the whole position into USDC{last.jupiterRoute ? ` via ${last.jupiterRoute}` : ''}. Our
+              CoinGecko pool estimate: {usd(last.exitUsd)} ({last.impactPct.toFixed(2)}% impact and fee).
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={appStyles.big}>{usd(last?.exitUsd ?? ride.entryExitUsd)}</Text>
+            <Text style={appStyles.muted}>
+              Marked at {usd(last?.markUsd)}; {last ? `${last.impactPct.toFixed(2)}% lost to price impact and fee` : ''}.
+              Our estimate from the pool reserve (x·y=k), not a quote.
+            </Text>
+          </>
+        )}
       </View>
 
       <View style={appStyles.card}>

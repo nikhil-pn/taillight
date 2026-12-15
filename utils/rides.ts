@@ -35,6 +35,8 @@ export interface Ride {
   exitReceipt?: Receipt | null
   /** Set when the rider sold on mainnet through Jupiter from the exit screen. */
   swap?: { signature: string; explorer: string; outUsd: number }
+  /** Part sales ("Sell half") made while the ride stayed open. */
+  sales?: { signature: string; explorer: string; outUsd: number; size: number; at: number }[]
   alarms?: { kind: string; at: number; pnlPct: number }[]
   source: 'coingecko' | 'fixture' | 'replay'
   /** A replay of a recorded real crash: no wallet, no receipts, no sale. */

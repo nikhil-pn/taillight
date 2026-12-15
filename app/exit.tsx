@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { Base64 } from 'js-base64'
@@ -17,6 +17,10 @@ import { ReceiptStep, useReceipt } from '@/utils/use-receipt'
 
 export default function Exit() {
   const router = useRouter()
+  // "Sell half" on the lock screen opens this screen with fraction=0.5; "Sell all" (or the app) with 1.
+  const params = useLocalSearchParams<{ fraction?: string }>()
+  const [fraction, setFraction] = useState(params.fraction === '0.5' ? 0.5 : 1)
+  const [partNote, setPartNote] = useState<string | null>(null)
   const { ride, live, loaded } = useLiveRide(5000)
   const { sign, account } = useReceipt()
   const [step, setStep] = useState<ReceiptStep>('idle')
@@ -85,7 +89,9 @@ export default function Exit() {
         endedAt: Date.now(),
         exitPriceUsd: r.draft.priceUsd,
         exitUsd: r.draft.exitUsd,
-        pnlPct: r.draft.pnlPct ?? undefined,
+        // The receipt carries P/L only when it can prove the entry (a start receipt on devnet). The screen always shows
+        // the rider's own result.
+        pnlPct: r.draft.pnlPct ?? (ride!.entryPriceUsd > 0 ? (r.draft.priceUsd / ride!.entryPriceUsd - 1) * 100 : undefined),
         exitReceipt: r.receipt,
         swap: swap ? { signature: swap.signature, explorer: swap.explorer, outUsd: swap.outUsd } : undefined,
         alarms: (live?.fired ?? []).map((a) => ({ kind: a.kind, at: a.at, pnlPct: a.pnlPct })),
@@ -139,7 +145,40 @@ export default function Exit() {
         )}
       </View>
 
-      {ride.replay ? null : <JupiterSell ride={ride} estimateUsd={s?.exitUsd ?? null} sold={swap} onSold={setSwap} />}
+      {ride.replay ? null : (
+        <JupiterSell
+          ride={ride}
+          fraction={swap ? 1 : fraction}
+          onFraction={setFraction}
+          estimateUsd={s ? s.exitUsd * (swap ? 1 : fraction) : null}
+          sold={swap}
+          onSold={async (r, soldSize) => {
+            if (soldSize >= ride.size * 0.999) {
+              setSwap(r)
+              return
+            }
+            // A part sale: the ride stays open on the lock screen with what is left.
+            const left = ride.size - soldSize
+            const next: Ride = {
+              ...ride,
+              size: left,
+              sales: [...(ride.sales ?? []), { signature: r.signature, explorer: r.explorer, outUsd: r.outUsd, size: soldSize, at: Date.now() }],
+            }
+            await saveRide(next)
+            TaillightLive.setSize(left)
+            setFraction(1)
+            setPartNote(`Sold ${qty(soldSize)} ${ride.symbol} for ${usd(r.outUsd)}. The ride goes on with ${qty(left)} ${ride.symbol}.`)
+          }}
+        />
+      )}
+      {partNote ? (
+        <View style={[appStyles.card, { borderColor: colors.up }]}>
+          <Text style={appStyles.textSuccess}>{partNote}</Text>
+          <Pressable style={appStyles.buttonGhost} onPress={() => router.replace('/ride')}>
+            <Text style={appStyles.buttonGhostText}>Back to the ride</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {ride.replay ? null : (
         <View style={[appStyles.card, { backgroundColor: colors.cardHigh }]}>
@@ -230,21 +269,26 @@ function Done({ ride, note, onClose }: { ride: Ride; note: string | null; onClos
 // tokens, the wallet signs the swap on the phone and Jupiter lands it. Nothing moves without that signature.
 function JupiterSell({
   ride,
+  fraction,
+  onFraction,
   estimateUsd,
   sold,
   onSold,
 }: {
   ride: Ride
+  fraction: number
+  onFraction: (f: number) => void
   estimateUsd: number | null
   sold: (SwapResult & { outUsd: number }) | null
-  onSold: (r: SwapResult & { outUsd: number }) => void
+  onSold: (r: SwapResult & { outUsd: number }, soldSize: number) => void
 }) {
   const { account, signTransaction } = useSeekerWallet()
   const [busy, setBusy] = useState<null | 'quote' | 'sign' | 'land'>(null)
   const [error, setError] = useState<string | null>(null)
+  const size = fraction >= 1 ? ride.size : ride.size * fraction
   const q = useQuery({
-    queryKey: ['exit-order', ride.token, ride.size, account?.address],
-    queryFn: () => api.exitOrder(ride.token, ride.size, account?.address),
+    queryKey: ['exit-order', ride.token, size, account?.address],
+    queryFn: () => api.exitOrder(ride.token, size, account?.address),
     enabled: !sold,
     refetchInterval: 20_000,
     retry: 1,
@@ -255,13 +299,13 @@ function JupiterSell({
     try {
       setBusy('quote')
       // Fresh order straight from Jupiter, never through Taillight's server and never a stale one.
-      const order = await sellOrder(ride.token, ride.size, account!.address)
+      const order = await sellOrder(ride.token, size, account!.address)
       setBusy('sign')
       const signed = await signTransaction(Base64.toUint8Array(order.transaction))
       setBusy('land')
       const r = await executeSell(Base64.fromUint8Array(signed), order.requestId)
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
-      onSold({ ...r, outUsd: order.outUsd })
+      onSold({ ...r, outUsd: order.outUsd }, size)
     } catch (e: any) {
       const code = e?.code
       setError(
@@ -277,6 +321,22 @@ function JupiterSell({
   return (
     <View style={[appStyles.card, { borderColor: colors.accent }]} testID="jupiter-sell">
       <Text style={appStyles.label}>Sell on Solana mainnet · Jupiter</Text>
+      {sold ? null : (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {[1, 0.5].map((f) => (
+            <Pressable
+              key={f}
+              onPress={() => onFraction(f)}
+              testID={f === 1 ? 'sell-all' : 'sell-half'}
+              style={[appStyles.chip, fraction === f && appStyles.chipOn]}
+            >
+              <Text style={appStyles.chipText}>
+                {f === 1 ? 'Sell all' : 'Sell half'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       {sold ? (
         <>
           <Text style={[appStyles.big, appStyles.textSuccess]}>{usd(sold.outUsd)}</Text>
@@ -289,7 +349,7 @@ function JupiterSell({
         <>
           <Text style={appStyles.big}>{usd(o.outUsd)}</Text>
           <Text style={appStyles.muted}>
-            Real Jupiter quote for {qty(ride.size)} {ride.symbol} into USDC
+            Real Jupiter quote for {qty(size)} {ride.symbol} into USDC
             {o.route.length ? ` via ${o.route.slice(0, 3).join(', ')}` : ''}, price impact{' '}
             {Math.abs(o.priceImpactPct).toFixed(2)}%.
             {gap !== null ? ` ${gap >= 0 ? '+' : ''}${gap.toFixed(1)}% vs our CoinGecko pool estimate.` : ''}
@@ -308,7 +368,7 @@ function JupiterSell({
                     ? 'Approve the swap in your wallet…'
                     : busy === 'land'
                       ? 'Landing on mainnet…'
-                      : `Sell ${qty(ride.size)} ${ride.symbol} ≈ ${usd(o.outUsd)}`}
+                      : `Sell ${qty(size)} ${ride.symbol} ≈ ${usd(o.outUsd)}`}
               </Text>
             </Pressable>
           ) : (
