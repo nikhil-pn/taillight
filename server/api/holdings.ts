@@ -14,6 +14,8 @@ const PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP
 const STABLE = new Set([USDC_MINT, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'])
 /** At most this many distinct tokens are priced (three CoinGecko tokens/multi calls of 30). */
 const MAX_PRICED = 90
+/** ~80,000 token accounts at ~100 bytes each in the RPC answer. */
+const MAX_RPC_BYTES = 8 * 1024 * 1024
 
 interface Holding {
   mint: string
@@ -35,7 +37,28 @@ async function rpc(method: string, params: unknown[]): Promise<any> {
   }).catch(() => {
     throw new HttpError(504, 'Solana mainnet RPC did not answer in time')
   })
-  const j: any = await r.json().catch(() => ({}))
+  // Read at most MAX_RPC_BYTES. A wallet whose token accounts do not fit is not a wallet a person rides from
+  // (exchange, AMM authority): say so instead of running the function out of memory.
+  const reader = r.body!.getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > MAX_RPC_BYTES) {
+      await reader.cancel().catch(() => {})
+      throw new HttpError(413, 'this wallet has too many token accounts to list on a phone (more than ~80,000)')
+    }
+    parts.push(value)
+  }
+  const j: any = (() => {
+    try {
+      return JSON.parse(Buffer.concat(parts).toString('utf8'))
+    } catch {
+      return {}
+    }
+  })()
   if (j.error || !j.result) throw new HttpError(502, `Solana mainnet RPC: ${String(j.error?.message ?? r.status).slice(0, 120)}`)
   return j.result
 }
