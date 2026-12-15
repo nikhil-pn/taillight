@@ -34,6 +34,11 @@ export interface RideSnapshot {
   source: 'coingecko' | 'fixture' | 'replay'
   fetchedAt: string
   at: number
+  /** On the current trend, the minutes until the stop or the target is reached (null when there is no clear trend). */
+  trend?: { kind: 'stop' | 'target'; minutes: number } | null
+  /** Jupiter's quote for selling the whole position into USDC, when the server could get one. */
+  jupiterOutUsd?: number | null
+  jupiterRoute?: string | null
 }
 
 export interface RideAlarm {
@@ -60,6 +65,7 @@ interface NativeModule {
   stop(): boolean
   refresh(): boolean
   testAlarm(): boolean
+  setSize(size: number): boolean
   isRunning(): boolean
   getState(): string | null
   clearState(): boolean
@@ -77,6 +83,8 @@ export const TaillightLive = {
   refresh: () => native?.refresh() ?? false,
   /** Posts one alarm notification marked as a test, so the alarm can be seen without waiting for the market. */
   testAlarm: () => native?.testAlarm() ?? false,
+  /** After a part sale: the ride keeps going with the tokens that are left. */
+  setSize: (size: number) => native?.setSize(size) ?? false,
   isRunning: () => native?.isRunning() ?? false,
   getState(): RideState | null {
     const raw = native?.getState()

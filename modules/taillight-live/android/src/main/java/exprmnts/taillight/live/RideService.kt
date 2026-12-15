@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import org.json.JSONArray
@@ -30,6 +31,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /**
  * A ride = one open position pinned to the lock screen.
@@ -45,7 +47,12 @@ class RideService : Service() {
     const val ACTION_STOP = "exprmnts.taillight.live.STOP"
     const val ACTION_REFRESH = "exprmnts.taillight.live.REFRESH"
     const val ACTION_TEST_ALARM = "exprmnts.taillight.live.TEST_ALARM"
+    const val ACTION_SNOOZE = "exprmnts.taillight.live.SNOOZE"
+    const val ACTION_SET_SIZE = "exprmnts.taillight.live.SET_SIZE"
     const val EXTRA_CONFIG = "config"
+    const val EXTRA_SIZE = "size"
+    /** A snoozed alarm rings again after this long if its line is still crossed. */
+    private const val SNOOZE_MS = 5 * 60_000L
     // v2: IMPORTANCE_DEFAULT. A LOW channel counts as "silent", and Android hides silent notifications on the lock screen by default.
     private const val CH_LIVE = "ride_live_v2"
     private const val CH_ALARM = "ride_alarm_v1"
@@ -66,8 +73,20 @@ class RideService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private lateinit var cfg: JSONObject
   private var state = JSONObject()
+  private var tts: TextToSpeech? = null
+  @Volatile private var ttsReady = false
 
   override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    // The alarm also says what happened, so a rider hears it without looking at the phone.
+    tts = TextToSpeech(this) { status ->
+      ttsReady = status == TextToSpeech.SUCCESS
+      tts?.language = Locale.US
+      tts?.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+    }
+  }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
@@ -77,6 +96,34 @@ class RideService : Service() {
       }
       ACTION_REFRESH -> {
         if (running) executor?.execute { tick() }
+        return START_STICKY
+      }
+      ACTION_SNOOZE -> {
+        // Silence the alarm now; if its line is still crossed in 5 minutes, it rings again.
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(ID_ALARM)
+        tts?.stop()
+        if (running && ::cfg.isInitialized) {
+          val kind = state.optString("lastAlarmKind", "")
+          if (kind.isNotEmpty() && kind != "test") {
+            val rearm = state.optJSONObject("rearm") ?: JSONObject()
+            rearm.put(kind, System.currentTimeMillis() + SNOOZE_MS)
+            state.put("rearm", rearm)
+          }
+          save()
+          notifyLive(state.optJSONObject("last"), "Alarm snoozed for 5 min")
+        }
+        return START_STICKY
+      }
+      ACTION_SET_SIZE -> {
+        // After "Sell half" the ride goes on with what is left.
+        val size = intent.getDoubleExtra(EXTRA_SIZE, -1.0)
+        if (running && ::cfg.isInitialized && size > 0) {
+          cfg.put("size", size)
+          state.put("config", cfg)
+          getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("config", cfg.toString()).apply()
+          save()
+          executor?.execute { tick() }
+        }
         return START_STICKY
       }
       ACTION_TEST_ALARM -> {
@@ -129,6 +176,8 @@ class RideService : Service() {
   }
 
   override fun onDestroy() {
+    tts?.shutdown()
+    tts = null
     running = false
     executor?.shutdownNow()
     wakeLock?.let { if (it.isHeld) it.release() }
@@ -169,6 +218,7 @@ class RideService : Service() {
       snap.put("pnlPct", pnlPct)
       snap.put("liqDropPct", liqDropPct)
       snap.put("at", System.currentTimeMillis())
+      snap.put("trend", trend(snap, price, entry) ?: JSONObject.NULL)
       state.put("last", snap)
       state.put("ticks", state.optInt("ticks") + 1)
       state.remove("lastError")
@@ -186,7 +236,7 @@ class RideService : Service() {
   private fun fetchSnapshot(): JSONObject {
     val base = cfg.getString("apiBase").trimEnd('/')
     var q = "token=${enc(cfg.getString("token"))}&pool=${enc(cfg.getString("pool"))}&size=${enc(cfg.getDouble("size").toBigDecimal().toPlainString())}"
-    if (cfg.optBoolean("replay", false)) q += "&replay=1&step=${state.optInt("ticks")}"
+    if (cfg.optBoolean("replay", false)) q += "&replay=1&step=${state.optInt("ticks")}" else q += "&quote=1"
     val conn = URL("$base/api/snapshot?$q").openConnection() as HttpURLConnection
     conn.connectTimeout = 10_000
     conn.readTimeout = 10_000
@@ -203,6 +253,61 @@ class RideService : Service() {
 
   private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+  /**
+   * On the recent trend (a straight-line fit over the last few updates, at least 90 s of market time), how many
+   * minutes until the price reaches the stop or the target. A replay uses each candle's own time, so its minutes
+   * are market minutes. Null when there is no clear trend or the line is already crossed.
+   */
+  private fun trend(snap: JSONObject, price: Double, entry: Double): JSONObject? {
+    val candleAt = snap.optJSONObject("replay")?.optString("candleAt")
+    // minSdk is below 26, so no java.time: the replay's candle time is a plain UTC ISO string.
+    val tSec = candleAt?.takeIf { it.length >= 19 }?.let {
+      runCatching {
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+          .parse(it.substring(0, 19))!!.time / 1000.0
+      }.getOrNull()
+    } ?: (System.currentTimeMillis() / 1000.0)
+    val hist = state.optJSONArray("hist") ?: JSONArray()
+    hist.put(JSONArray().put(tSec).put(price))
+    while (hist.length() > 6) hist.remove(0)
+    state.put("hist", hist)
+    if (hist.length() < 3 || entry <= 0) return null
+    val xs = DoubleArray(hist.length()) { hist.getJSONArray(it).getDouble(0) }
+    val ys = DoubleArray(hist.length()) { hist.getJSONArray(it).getDouble(1) }
+    if (xs.last() - xs.first() < 90) return null
+    val mx = xs.average()
+    val my = ys.average()
+    var num = 0.0
+    var den = 0.0
+    for (i in xs.indices) {
+      num += (xs[i] - mx) * (ys[i] - my)
+      den += (xs[i] - mx) * (xs[i] - mx)
+    }
+    if (den <= 0) return null
+    val slope = num / den // dollars per second
+    val stop = cfg.optDouble("stopPct", 0.0)
+    val target = cfg.optDouble("targetPct", 0.0)
+    val (kind, line) = when {
+      slope < 0 && stop > 0 -> "stop" to entry * (1 - stop / 100)
+      slope > 0 && target > 0 -> "target" to entry * (1 + target / 100)
+      else -> return null
+    }
+    val minutes = (line - price) / slope / 60
+    if (minutes <= 0 || minutes > 180) return null
+    return JSONObject().put("kind", kind).put("minutes", minutes)
+  }
+
+  private fun trendLine(snap: JSONObject): String? {
+    val t = snap.optJSONObject("trend") ?: return null
+    val m = t.optDouble("minutes")
+    val mins = if (m < 1) "under a minute" else "~${m.roundToLong()} min"
+    return "On this trend the ${t.optString("kind")} is ${mins} away"
+  }
+
+  /** The Jupiter sell quote for the whole position, when the server could get one. */
+  private fun jup(snap: JSONObject): Double? =
+    if (snap.has("jupiterOutUsd") && !snap.isNull("jupiterOutUsd")) snap.optDouble("jupiterOutUsd").takeIf { it > 0 } else null
+
   private fun save() {
     getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("state", state.toString()).apply()
   }
@@ -211,7 +316,17 @@ class RideService : Service() {
 
   private fun checkAlarms(snap: JSONObject, pnlPct: Double, liqDropPct: Double) {
     val fired = state.optJSONArray("fired") ?: JSONArray().also { state.put("fired", it) }
-    fun already(kind: String) = (0 until fired.length()).any { fired.getJSONObject(it).optString("kind") == kind }
+    val rearm = state.optJSONObject("rearm") ?: JSONObject()
+    fun already(kind: String): Boolean {
+      if ((0 until fired.length()).none { fired.getJSONObject(it).optString("kind") == kind }) return false
+      val at = rearm.optLong(kind, 0L)
+      if (at > 0 && System.currentTimeMillis() >= at) {
+        rearm.remove(kind) // snoozed and still crossed: ring again
+        state.put("rearm", rearm)
+        return false
+      }
+      return true
+    }
     val target = cfg.optDouble("targetPct", 0.0)
     val stop = cfg.optDouble("stopPct", 0.0)
     val liqAlarm = cfg.optDouble("liqDropPct", 0.0)
@@ -231,7 +346,8 @@ class RideService : Service() {
           .put("priceUsd", snap.optDouble("priceUsd"))
           .put("liquidityUsd", snap.optDouble("liquidityUsd"))
           .put("pnlPct", pnlPct)
-          .put("exitUsd", snap.optDouble("exitUsd")),
+          .put("exitUsd", snap.optDouble("exitUsd"))
+          .put("jupiterOutUsd", jup(snap) ?: JSONObject.NULL),
       )
       postAlarm(kind, title, snap)
     }
@@ -241,7 +357,9 @@ class RideService : Service() {
     if (!::cfg.isInitialized) return
     val title = rawTitle
     val sym = cfg.optString("symbol", "token")
-    val text = "Exit ≈ ${usd(snap.optDouble("exitUsd"))} · tap Sell. Liquidity ${usd(snap.optDouble("liquidityUsd"))}."
+    val j = jup(snap)
+    val text = if (j != null) "Sell ≈ ${usd(j)} on Jupiter · tap Sell. Liquidity ${usd(snap.optDouble("liquidityUsd"))}."
+      else "Exit ≈ ${usd(snap.optDouble("exitUsd"))} · tap Sell. Liquidity ${usd(snap.optDouble("liquidityUsd"))}."
     val n = NotificationCompat.Builder(this, CH_ALARM)
       .setSmallIcon(R.drawable.ic_taillight)
       .setContentTitle(title)
@@ -258,9 +376,35 @@ class RideService : Service() {
       .setAutoCancel(true)
       .setContentIntent(openApp("taillight://exit", 11))
       .setFullScreenIntent(openApp("taillight://exit", 13), true)
-      .addAction(0, "Sell or exit", openApp("taillight://exit", 12))
+      .addAction(0, "Sell all", openApp("taillight://exit?fraction=1", 12))
+      .addAction(0, "Sell half", openApp("taillight://exit?fraction=0.5", 14))
+      .addAction(0, "Snooze 5 min", self(ACTION_SNOOZE, 15))
       .build()
+    // Rings (and vibrates) until the rider taps it, sells or snoozes: a stop on a crashing token must not be missed.
+    n.flags = n.flags or Notification.FLAG_INSISTENT
+    state.put("lastAlarmKind", kind)
     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_ALARM, n)
+    speak(kind, snap)
+  }
+
+  private fun speak(kind: String, snap: JSONObject) {
+    if (!ttsReady || !cfg.optBoolean("speak", true)) return
+    val sym = cfg.optString("symbol", "token").lowercase(Locale.US)
+    val pnl = snap.optDouble("pnlPct")
+    val move = if (pnl.isNaN()) "" else "$sym is ${if (pnl >= 0) "up" else "down"} ${DecimalFormat("0").format(abs(pnl))} percent. "
+    val pays = jup(snap) ?: snap.optDouble("exitUsd")
+    val sell = when {
+      pays.isNaN() -> ""
+      pays < 1 -> "Selling now pays less than a dollar."
+      else -> "Selling now pays about ${DecimalFormat("#,##0").format(pays)} dollars."
+    }
+    val head = when (kind) {
+      "stop" -> "Stop hit."
+      "target" -> "Target hit."
+      "liquidity" -> "Liquidity is being pulled."
+      else -> "Taillight test alarm."
+    }
+    tts?.speak("$head $move$sell", TextToSpeech.QUEUE_FLUSH, null, "taillight-alarm")
   }
 
   // ---- the ongoing notification ---------------------------------------------------------------------------
@@ -285,8 +429,8 @@ class RideService : Service() {
       .setSubText("CoinGecko API")
       .setGroup("taillight_live")
       .setContentIntent(openApp("taillight://ride", 21))
-      .addAction(0, "Sell", openApp("taillight://exit", 22))
-      .addAction(0, "Refresh", self(ACTION_REFRESH, 23))
+      .addAction(0, "Sell all", openApp("taillight://exit?fraction=1", 22))
+      .addAction(0, "Sell half", openApp("taillight://exit?fraction=0.5", 23))
       .addAction(0, "End ride", self(ACTION_STOP, 24))
 
     if (snap == null) {
@@ -301,7 +445,8 @@ class RideService : Service() {
     val arrow = if (pnl >= 0) "▲" else "▼"
     // The collapsed lock-screen card has room for ~18 characters of title: keep it to the symbol and the P/L.
     val title = "$sym $arrow ${pct1(pnl)}"
-    val line1 = "${usd(price)} · exit ≈ ${usd(exit)} · liq ${usd(liq)}"
+    val j = jup(snap)
+    val line1 = if (j != null) "${usd(price)} · sell ≈ ${usd(j)} · liq ${usd(liq)}" else "${usd(price)} · exit ≈ ${usd(exit)} · liq ${usd(liq)}"
     val target = cfg.optDouble("targetPct", 0.0)
     val stop = cfg.optDouble("stopPct", 0.0)
     val liqAlarm = cfg.optDouble("liqDropPct", 0.0)
@@ -311,7 +456,14 @@ class RideService : Service() {
       else -> ""
     }
     val big = buildString {
-      append("Exit now ≈ ${usd(exit)} for ${qty(cfg.getDouble("size"))} $sym (est. ${fmt1(impact)}% impact)\n")
+      trendLine(snap)?.let { append("$it\n") }
+      if (j != null) {
+        val route = snap.optString("jupiterRoute", "").takeIf { it.isNotBlank() && it != "null" }
+        append("Sell now ≈ ${usd(j)} on Jupiter for ${qty(cfg.getDouble("size"))} $sym${if (route != null) " via $route" else ""}\n")
+        append("Our CoinGecko pool estimate ${usd(exit)} (${fmt1(impact)}% impact)\n")
+      } else {
+        append("Exit now ≈ ${usd(exit)} for ${qty(cfg.getDouble("size"))} $sym (est. ${fmt1(impact)}% impact)\n")
+      }
       append("Pool liquidity ${usd(liq)} (${if (liqDrop > 0) "−" else "+"}${fmt1(abs(liqDrop))}% since start)\n")
       append("Last 5 min: ${snap.optInt("buys5m")} buys · ${snap.optInt("sells5m")} sells\n")
       append("Target ${if (target > 0) "+${fmt1(target)}%" else "off"} · Stop ${if (stop > 0) "−${fmt1(stop)}%" else "off"} · Liq alarm ${if (liqAlarm > 0) "−${fmt1(liqAlarm)}%" else "off"}\n")

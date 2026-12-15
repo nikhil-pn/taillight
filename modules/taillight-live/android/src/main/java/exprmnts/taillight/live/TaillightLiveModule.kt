@@ -41,6 +41,15 @@ class TaillightLiveModule : Module() {
       RideService.running
     }
 
+    Function("setSize") { size: Double ->
+      if (RideService.running) {
+        context.startService(
+          Intent(context, RideService::class.java).setAction(RideService.ACTION_SET_SIZE).putExtra(RideService.EXTRA_SIZE, size),
+        )
+      }
+      RideService.running
+    }
+
     Function("isRunning") { RideService.running }
 
     Function("getState") { RideService.readState(context) }
