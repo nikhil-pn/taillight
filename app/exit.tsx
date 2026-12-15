@@ -9,6 +9,7 @@ import { Attribution } from '@/components/attribution'
 import { appStyles, colors } from '@/constants/app-styles'
 import { TaillightLive } from '@/modules/taillight-live'
 import { api, SwapResult } from '@/utils/api'
+import { executeSell, sellOrder } from '@/utils/jupiter'
 import { duration, pct, qty, usd } from '@/utils/format'
 import { Ride, saveRide } from '@/utils/rides'
 import { useLiveRide } from '@/utils/use-live-ride'
@@ -70,7 +71,7 @@ export default function Exit() {
           pool: ride!.pool,
           size: ride!.size,
           symbol: ride!.symbol,
-          entryPriceUsd: ride!.entryPriceUsd,
+          entrySignature: ride!.entryReceipt?.signature,
         },
         setStep,
       )
@@ -253,12 +254,12 @@ function JupiterSell({
     setError(null)
     try {
       setBusy('quote')
-      const order = await api.exitOrder(ride.token, ride.size, account!.address) // fresh order, never a stale one
-      if (!order.transaction || !order.requestId) throw new Error(order.note ?? 'No swap available right now.')
+      // Fresh order straight from Jupiter, never through Taillight's server and never a stale one.
+      const order = await sellOrder(ride.token, ride.size, account!.address)
       setBusy('sign')
       const signed = await signTransaction(Base64.toUint8Array(order.transaction))
       setBusy('land')
-      const r = await api.exitExecute(Base64.fromUint8Array(signed), order.requestId)
+      const r = await executeSell(Base64.fromUint8Array(signed), order.requestId)
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       onSold({ ...r, outUsd: order.outUsd })
     } catch (e: any) {
