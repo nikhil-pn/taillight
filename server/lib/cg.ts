@@ -39,6 +39,7 @@ export function keyMode(): 'pro' | 'demo' | 'fixture' {
 
 // Small in-memory cache per warm function instance. The CDN cache (Cache-Control s-maxage) does the rest.
 const cache = new Map<string, { at: number; value: CgResult }>()
+const STALE_MS = 5 * 60_000
 
 export async function cg<T = any>(path: string, params: Record<string, string> = {}, ttlMs = 20_000): Promise<CgResult<T>> {
   if (!ALLOW.some((r) => r.test(path))) throw new HttpError(400, `path not allowed: ${path}`)
@@ -58,10 +59,14 @@ export async function cg<T = any>(path: string, params: Record<string, string> =
     const res = await fetch(`${root}${path}${qs ? `?${qs}` : ''}`, {
       headers: { accept: 'application/json', [header]: key },
       signal: AbortSignal.timeout(8_000),
-    })
-    if (!res.ok) {
-      const text = await res.text().catch(() => '')
-      throw new HttpError(res.status === 404 ? 404 : 502, `CoinGecko ${res.status}: ${text.slice(0, 200)}`)
+    }).catch(() => null)
+    if (!res || !res.ok) {
+      // Rate limit or outage: keep a ride alive on the last good answer (at most 5 minutes old, still marked
+      // with its real fetchedAt) instead of failing. A 404 is an answer, not an outage.
+      if (hit && res?.status !== 404 && Date.now() - hit.at < STALE_MS) return hit.value as CgResult<T>
+      const text = res ? await res.text().catch(() => '') : 'timeout'
+      const status = !res ? 504 : res.status === 404 ? 404 : res.status === 429 ? 503 : 502
+      throw new HttpError(status, `CoinGecko ${res?.status ?? 'timeout'}: ${text.slice(0, 200)}`)
     }
     value = { body: (await res.json()) as T, source: 'coingecko', fetchedAt: new Date().toISOString() }
   }

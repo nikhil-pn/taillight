@@ -24,3 +24,19 @@ export const ATTRIBUTION = {
   onchain: 'On-chain data: GeckoTerminal',
   onchainUrl: 'https://www.geckoterminal.com/?utm_source=taillight&utm_medium=referral',
 }
+
+/**
+ * A small per-IP limit, per warm function instance. It slows one client down; it is not a hard global cap
+ * (serverless instances do not share memory). README "What you trust us for" says so.
+ */
+const hits = new Map<string, number[]>()
+export function rateLimit(req: Request, bucket: string, max: number, windowMs = 60_000): void {
+  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown'
+  const key = `${bucket}:${ip}`
+  const now = Date.now()
+  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs)
+  if (list.length >= max) throw new HttpError(429, `too many ${bucket} requests, try again in a minute`)
+  list.push(now)
+  hits.set(key, list)
+  if (hits.size > 5000) hits.delete(hits.keys().next().value as string)
+}
