@@ -161,6 +161,14 @@ export default function RideScreen() {
             {last?.buys5m ?? '–'} buys · {last?.sells5m ?? '–'} sells
           </Text>
         </View>
+        {last?.bigSell5m ? (
+          <View style={appStyles.between}>
+            <Text style={appStyles.text}>Biggest sell, 5 min</Text>
+            <Text style={[appStyles.num, last.bigSell5m.pctOfPool >= 2 ? appStyles.textDanger : null]}>
+              {usd(last.bigSell5m.usd)} · {last.bigSell5m.pctOfPool.toFixed(1)}% of pool
+            </Text>
+          </View>
+        ) : null}
         <View style={appStyles.between}>
           <Text style={appStyles.text}>Alarms</Text>
           <Text style={appStyles.num}>

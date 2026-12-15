@@ -210,7 +210,8 @@ export default function Setup() {
         <Field label="Liquidity pulled, % of the pool" value={liq} onChange={setLiq} color={colors.warn} />
         <Text style={appStyles.muted}>
           Checked every {genesis.data?.genesis ? AppConfig.defaults.genesisIntervalSec : AppConfig.defaults.intervalSec}{' '}
-          s on the lock screen. Each alarm rings once.
+          s on the lock screen. An alarm rings until you answer it; Snooze rings it again in 5 min if the line is still
+          crossed. It also rings when one wallet sells 2% of the pool or more in a single trade (CoinGecko trades).
         </Text>
       </View>
 
