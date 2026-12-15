@@ -1,15 +1,17 @@
-// POST /api/receipt  {wallet, kind: "entry"|"exit", token, pool, size, symbol, entryPriceUsd?}
+// POST /api/receipt  {wallet, kind: "entry"|"exit", token, pool, size, symbol, entrySignature?}
 //   -> a devnet memo transaction, fee paid and partially signed by our server, for the wallet to co-sign.
-// The price written into the memo is fetched here from CoinGecko, not taken from the phone.
+// Every price written into a memo comes from CoinGecko or from the ride's start receipt on devnet, never from the
+// phone: an exit receipt's entry price is read back from the start receipt (entrySignature).
 import { cg, HttpError } from '../lib/cg.js'
-import { fail, json } from '../lib/http.js'
+import { fail, json, rateLimit } from '../lib/http.js'
 import { exitEstimate, isAddress, poolSnapshot } from '../lib/ride.js'
-import { buildReceipt } from '../lib/solana.js'
+import { buildReceipt, readEntryReceipt } from '../lib/solana.js'
 
 const usd = (n: number) => (n >= 1 ? n.toFixed(2) : n.toPrecision(4))
 
 export async function POST(req: Request): Promise<Response> {
   try {
+    rateLimit(req, 'receipt', 12)
     const b = (await req.json().catch(() => ({}))) as Record<string, any>
     const { wallet, kind, token, pool } = b
     const size = Number(b.size ?? 0)
@@ -26,12 +28,14 @@ export async function POST(req: Request): Promise<Response> {
     let memo: string
     let pnlPct: number | null = null
     if (kind === 'entry') {
-      memo = `Taillight ride start | ${size} ${symbol} @ $${usd(s.priceUsd)} | pool liq $${Math.round(s.liquidityUsd)} | exit est $${usd(exit.exitUsd)} | ${src} ${at}`
+      memo = `Taillight ride start | ${size} ${symbol} @ $${usd(s.priceUsd)} | pool liq $${Math.round(s.liquidityUsd)} | exit est $${usd(exit.exitUsd)} | token ${token} | ${src} ${at}`
+    } else if (typeof b.entrySignature === 'string' && b.entrySignature) {
+      // entryPriceUsd from the phone is ignored on purpose: the entry price comes from the start receipt.
+      const entry = await readEntryReceipt(b.entrySignature, wallet, token)
+      pnlPct = (s.priceUsd / entry.priceUsd - 1) * 100
+      memo = `Taillight ride end | ${size} ${symbol} @ $${usd(s.priceUsd)} (entry $${usd(entry.priceUsd)} from receipt ${b.entrySignature.slice(0, 8)}, ${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%) | exit est $${usd(exit.exitUsd)} | ${src} ${at}`
     } else {
-      const entry = Number(b.entryPriceUsd)
-      if (!Number.isFinite(entry) || entry <= 0) throw new HttpError(400, 'entryPriceUsd is required for an exit receipt')
-      pnlPct = (s.priceUsd / entry - 1) * 100
-      memo = `Taillight ride end | ${size} ${symbol} @ $${usd(s.priceUsd)} (entry $${usd(entry)}, ${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%) | exit est $${usd(exit.exitUsd)} | ${src} ${at}`
+      memo = `Taillight ride end | ${size} ${symbol} @ $${usd(s.priceUsd)} | no start receipt, so no P/L | exit est $${usd(exit.exitUsd)} | ${src} ${at}`
     }
     const built = await buildReceipt(wallet, memo)
     return json({ ...built, memo, priceUsd: s.priceUsd, liquidityUsd: s.liquidityUsd, exitUsd: exit.exitUsd, pnlPct, source: r.source })

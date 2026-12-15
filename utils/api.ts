@@ -189,7 +189,8 @@ export const api = {
     pool: string
     size: number
     symbol: string
-    entryPriceUsd?: number
+    /** The ride's start receipt: the server reads the entry price from it on devnet. */
+    entrySignature?: string
   }) => call<ReceiptDraft>('/api/receipt', { method: 'POST', body: JSON.stringify(body) }),
   submit: (transaction: string) =>
     call<ReceiptResult>('/api/submit', { method: 'POST', body: JSON.stringify({ transaction }) }),
@@ -197,8 +198,6 @@ export const api = {
     call<ExitOrder>(
       `/api/exit?token=${token}&size=${encodeURIComponent(String(size))}${wallet ? `&wallet=${wallet}` : ''}`,
     ),
-  exitExecute: (signedTransaction: string, requestId: string) =>
-    call<SwapResult>('/api/exit', { method: 'POST', body: JSON.stringify({ signedTransaction, requestId }) }),
   holdings: (wallet: string) =>
     call<{ wallet: string; holdings: Holding[]; source: Source | 'unpriced' }>(`/api/holdings?wallet=${wallet}`),
   seeker: (wallet: string) => call<SeekerCheck>(`/api/seeker?wallet=${wallet}`),

@@ -7,6 +7,7 @@ import {
   createNoopSigner,
   createSolanaRpc,
   createTransactionMessage,
+  getBase58Encoder,
   getBase64Encoder,
   getBase64EncodedWireTransaction,
   getCompiledTransactionMessageDecoder,
@@ -97,4 +98,33 @@ export async function submitReceipt(base64: string): Promise<{ signature: string
 
 export function explorerTx(signature: string): string {
   return `https://explorer.solana.com/tx/${signature}?cluster=devnet`
+}
+
+/**
+ * Read a ride's start receipt back from devnet and return the entry price written in it. The exit receipt uses
+ * this price, never one sent by the phone, so nobody can write a made-up P/L into a Taillight receipt.
+ * The start receipt must carry our fee payer, the same wallet's signature and the same token.
+ */
+export async function readEntryReceipt(signature: string, wallet: string, token: string): Promise<{ priceUsd: number; at: string }> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature)) throw new HttpError(400, 'entrySignature is not a transaction signature')
+  const payer = await getFeePayer()
+  const tx: any = await devnet()
+    .getTransaction(signature as Signature, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' })
+    .send()
+    .catch(() => null)
+  if (!tx) throw new HttpError(400, 'the start receipt is not on devnet')
+  if (tx.meta?.err) throw new HttpError(400, 'the start receipt failed on devnet')
+  const m = tx.transaction.message
+  const keys: string[] = m.accountKeys
+  const signers = keys.slice(0, m.header.numRequiredSignatures)
+  if (keys[0] !== payer.address) throw new HttpError(400, 'not a Taillight start receipt (fee payer)')
+  if (!signers.includes(wallet)) throw new HttpError(400, 'that start receipt was signed by another wallet')
+  const ix = m.instructions.find((i: any) => keys[i.programIdIndex] === MEMO_PROGRAM_ADDRESS)
+  if (!ix) throw new HttpError(400, 'not a Taillight start receipt (no memo)')
+  const memo = new TextDecoder().decode(getBase58Encoder().encode(ix.data))
+  if (!memo.startsWith('Taillight ride start')) throw new HttpError(400, 'not a Taillight start receipt')
+  if (!memo.includes(`token ${token}`)) throw new HttpError(400, 'that start receipt is for another token')
+  const price = Number(/ @ \$([0-9.eE+-]+) /.exec(memo)?.[1])
+  if (!Number.isFinite(price) || price <= 0) throw new HttpError(400, 'the start receipt has no price')
+  return { priceUsd: price, at: new Date(Number(tx.blockTime ?? 0) * 1000).toISOString() }
 }
