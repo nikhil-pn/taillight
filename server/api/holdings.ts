@@ -1,13 +1,19 @@
 // GET /api/holdings?wallet=  -> the SPL tokens this wallet holds on Solana mainnet (read-only RPC), valued with
 // CoinGecko's onchain token prices, biggest first, so a ride can start from a real position instead of a typed size.
+//
+// Only the first 72 bytes of each token account are fetched (mint, owner, amount), so a wallet with thousands of
+// token accounts costs a few MB, not the >512 MB a jsonParsed read of a whale wallet returns.
 import { cg, HttpError } from '../lib/cg.js'
 import { ATTRIBUTION, fail, json } from '../lib/http.js'
 import { USDC_MINT } from '../lib/jup.js'
 import { isAddress } from '../lib/ride.js'
 import { MAINNET_RPC } from '../lib/solana.js'
+import { decodeTokenAccount, uiAmount } from '../lib/units.js'
 
 const PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']
 const STABLE = new Set([USDC_MINT, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'])
+/** At most this many distinct tokens are priced (three CoinGecko tokens/multi calls of 30). */
+const MAX_PRICED = 90
 
 interface Holding {
   mint: string
@@ -25,7 +31,9 @@ async function rpc(method: string, params: unknown[]): Promise<any> {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(12_000),
+  }).catch(() => {
+    throw new HttpError(504, 'Solana mainnet RPC did not answer in time')
   })
   const j: any = await r.json().catch(() => ({}))
   if (j.error || !j.result) throw new HttpError(502, `Solana mainnet RPC: ${String(j.error?.message ?? r.status).slice(0, 120)}`)
@@ -36,34 +44,58 @@ export async function GET(req: Request): Promise<Response> {
   try {
     const wallet = new URL(req.url).searchParams.get('wallet') ?? ''
     if (!isAddress(wallet)) throw new HttpError(400, 'wallet must be a Solana address')
-    const byMint = new Map<string, Holding>()
+
+    // 1. Raw balances per mint, 72 bytes per account.
+    const raw = new Map<string, bigint>()
+    let accounts = 0
     for (const programId of PROGRAMS) {
-      const res = await rpc('getTokenAccountsByOwner', [wallet, { programId }, { encoding: 'jsonParsed', commitment: 'confirmed' }])
+      const res = await rpc('getTokenAccountsByOwner', [
+        wallet,
+        { programId },
+        { encoding: 'base64', dataSlice: { offset: 0, length: 72 }, commitment: 'confirmed' },
+      ])
       for (const a of res.value ?? []) {
-        const info = a?.account?.data?.parsed?.info
-        const amt = Number(info?.tokenAmount?.uiAmountString ?? 0)
-        if (!info?.mint || !(amt > 0) || STABLE.has(info.mint)) continue
-        const prev = byMint.get(info.mint)
-        byMint.set(info.mint, {
-          mint: info.mint,
-          amount: (prev?.amount ?? 0) + amt,
-          decimals: Number(info.tokenAmount.decimals ?? 0),
-          symbol: null,
-          name: null,
-          imageUrl: null,
-          priceUsd: null,
-          valueUsd: null,
-        })
+        accounts++
+        const t = decodeTokenAccount(String(a?.account?.data?.[0] ?? ''))
+        if (!t || t.amount === 0n || STABLE.has(t.mint)) continue
+        raw.set(t.mint, (raw.get(t.mint) ?? 0n) + t.amount)
       }
     }
-    const list = [...byMint.values()].sort((a, b) => b.amount - a.amount).slice(0, 30) // tokens/multi takes up to 30
+    // Raw amounts are not comparable across tokens before pricing; this cut only matters for wallets with
+    // more than MAX_PRICED different tokens, and the response says when it happened.
+    const mints = [...raw.keys()].sort((a, b) => (raw.get(b)! > raw.get(a)! ? 1 : -1)).slice(0, MAX_PRICED)
+
+    // 2. Decimals from the mint accounts (byte 44 of the mint layout), one call for up to 100 mints.
+    const decimals = new Map<string, number>()
+    if (mints.length) {
+      const res = await rpc('getMultipleAccounts', [mints, { encoding: 'base64', dataSlice: { offset: 44, length: 1 } }])
+      res.value?.forEach((acc: any, i: number) => {
+        const b = acc?.data?.[0] ? Buffer.from(String(acc.data[0]), 'base64') : null
+        if (b?.length) decimals.set(mints[i], b[0])
+      })
+    }
+    const list: Holding[] = mints
+      .filter((m) => decimals.has(m))
+      .map((m) => ({
+        mint: m,
+        amount: uiAmount(raw.get(m)!, decimals.get(m)!),
+        decimals: decimals.get(m)!,
+        symbol: null,
+        name: null,
+        imageUrl: null,
+        priceUsd: null,
+        valueUsd: null,
+      }))
+
+    // 3. Prices from CoinGecko, 30 tokens per call.
     let source: 'coingecko' | 'fixture' | 'unpriced' = 'unpriced'
-    if (list.length) {
+    for (let i = 0; i < list.length; i += 30) {
+      const chunk = list.slice(i, i + 30)
       try {
-        const r = await cg(`/onchain/networks/solana/tokens/multi/${list.map((h) => h.mint).join(',')}`, {}, 30_000)
+        const r = await cg(`/onchain/networks/solana/tokens/multi/${chunk.map((h) => h.mint).join(',')}`, {}, 30_000)
         for (const t of r.body?.data ?? []) {
           const a = t?.attributes ?? {}
-          const h = list.find((x) => x.mint === a.address)
+          const h = chunk.find((x) => x.mint === a.address)
           if (!h) continue
           h.symbol = a.symbol ?? null
           h.name = a.name ?? null
@@ -80,7 +112,19 @@ export async function GET(req: Request): Promise<Response> {
       }
     }
     list.sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1))
-    return json({ wallet, cluster: 'mainnet-beta', holdings: list, source, attribution: ATTRIBUTION }, { cacheSeconds: 15 })
+    return json(
+      {
+        wallet,
+        cluster: 'mainnet-beta',
+        holdings: list.slice(0, 30),
+        tokenAccounts: accounts,
+        distinctTokens: raw.size,
+        truncated: raw.size > MAX_PRICED,
+        source,
+        attribution: ATTRIBUTION,
+      },
+      { cacheSeconds: 15 },
+    )
   } catch (e) {
     return fail(e)
   }
