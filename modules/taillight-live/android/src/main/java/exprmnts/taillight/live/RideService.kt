@@ -337,6 +337,13 @@ class RideService : Service() {
     if (stop > 0 && pnlPct <= -stop && !already("stop")) hits += "stop" to "STOP ${pct1(pnlPct)} $sym"
     if (liqAlarm > 0 && liqDropPct >= liqAlarm && !already("liquidity"))
       hits += "liquidity" to "LIQ −${fmt1(liqDropPct)}% $sym"
+    // One wallet selling a big slice of the pool, from CoinGecko's trades. Rings once per trade.
+    val bs = snap.optJSONObject("bigSell5m")
+    val bsPct = cfg.optDouble("bigSellPct", 2.0)
+    if (bs != null && bsPct > 0 && bs.optDouble("pctOfPool") >= bsPct && bs.optString("tx") != state.optString("bigSellTx")) {
+      state.put("bigSellTx", bs.optString("tx"))
+      hits += "bigsell" to "BIG SELL ${usd(bs.optDouble("usd"))} $sym"
+    }
 
     for ((kind, title) in hits) {
       fired.put(
@@ -402,6 +409,9 @@ class RideService : Service() {
       "stop" -> "Stop hit."
       "target" -> "Target hit."
       "liquidity" -> "Liquidity is being pulled."
+      "bigsell" -> snap.optJSONObject("bigSell5m")?.let {
+        "Big sell. One wallet sold ${DecimalFormat("#,##0").format(it.optDouble("usd"))} dollars, ${DecimalFormat("0.0").format(it.optDouble("pctOfPool"))} percent of the pool."
+      } ?: "Big sell."
       else -> "Taillight test alarm."
     }
     tts?.speak("$head $move$sell", TextToSpeech.QUEUE_FLUSH, null, "taillight-alarm")
@@ -466,6 +476,9 @@ class RideService : Service() {
       }
       append("Pool liquidity ${usd(liq)} (${if (liqDrop > 0) "−" else "+"}${fmt1(abs(liqDrop))}% since start)\n")
       append("Last 5 min: ${snap.optInt("buys5m")} buys · ${snap.optInt("sells5m")} sells\n")
+      snap.optJSONObject("bigSell5m")?.let {
+        append("Biggest sell, 5 min: ${usd(it.optDouble("usd"))} (${fmt1(it.optDouble("pctOfPool"))}% of the pool)\n")
+      }
       append("Target ${if (target > 0) "+${fmt1(target)}%" else "off"} · Stop ${if (stop > 0) "−${fmt1(stop)}%" else "off"} · Liq alarm ${if (liqAlarm > 0) "−${fmt1(liqAlarm)}%" else "off"}\n")
       append("Updated ${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(snap.optLong("at", System.currentTimeMillis())))} · Data by CoinGecko API")
       if (override != null) append("\n$override")

@@ -36,13 +36,15 @@ export interface RideSnapshot {
   at: number
   /** On the current trend, the minutes until the stop or the target is reached (null when there is no clear trend). */
   trend?: { kind: 'stop' | 'target'; minutes: number } | null
+  /** The biggest single sell of the token in the last 5 min (CoinGecko trades), sized against the pool. */
+  bigSell5m?: { usd: number; pctOfPool: number; at: string; wallet: string; tx: string } | null
   /** Jupiter's quote for selling the whole position into USDC, when the server could get one. */
   jupiterOutUsd?: number | null
   jupiterRoute?: string | null
 }
 
 export interface RideAlarm {
-  kind: 'target' | 'stop' | 'liquidity'
+  kind: 'target' | 'stop' | 'liquidity' | 'bigsell'
   at: number
   priceUsd: number
   liquidityUsd: number
