@@ -21,6 +21,7 @@ import {
 } from '@solana/kit'
 import { getAddMemoInstruction, MEMO_PROGRAM_ADDRESS } from '@solana-program/memo'
 import { HttpError } from './cg.js'
+import { base58 } from './units.js'
 
 export const DEVNET_RPC = process.env.DEVNET_RPC || 'https://api.devnet.solana.com'
 export const MAINNET_RPC = process.env.MAINNET_RPC || 'https://api.mainnet-beta.solana.com'
@@ -83,7 +84,13 @@ export async function submitReceipt(base64: string): Promise<{ signature: string
       const lamports = await rpc.getBalance(payer.address).send().then((r) => r.value).catch(() => null)
       if (lamports === BigInt(0) || /insufficient|no record of a prior credit|AccountNotFound/i.test(detail))
         throw new HttpError(503, "Taillight's devnet fee payer is out of SOL, so the signed receipt could not be written.")
-      throw new HttpError(502, `devnet rejected the receipt: ${detail.slice(0, 200)}`)
+      // The first signature is the transaction id: if it is already on chain, this is a replay.
+      const id = base58(tx.signatures[payer.address] ?? new Uint8Array(64))
+      const seen = await rpc.getSignatureStatuses([id as Signature], { searchTransactionHistory: true }).send().catch(() => null)
+      if (seen?.value?.[0]) throw new HttpError(409, `this receipt is already on devnet (${id.slice(0, 8)}…), it cannot be sent twice`)
+      if (Number(e?.context?.__code ?? e?.context?.code) === -32002 || /-32002|signature/i.test(detail))
+        throw new HttpError(400, 'devnet refused it: the signatures do not match the message (it was changed after signing) or it expired')
+      throw new HttpError(502, `devnet rejected the receipt: ${detail.slice(0, 160)}`)
     })
   // Wait up to ~20 s for confirmation; the caller can still check the explorer if this times out.
   for (let i = 0; i < 20; i++) {
