@@ -7,13 +7,13 @@
 **Your open trade, pinned to the lock screen.**
 
 Pick a Solana token, set a target, a stop and a "liquidity pulled" line, and lock your phone.<br />
-Taillight keeps the trade on the lock screen with live CoinGecko data, rings when a line is crossed, and sells through Jupiter in two taps.
+Taillight keeps the trade on the lock screen with live CoinGecko data, rings when a line is crossed, and sells through Jupiter with one signature from your wallet.
 
 **[Download the APK](https://github.com/nikhil-pn/taillight/releases/latest)** · [Site](https://taillight-app.vercel.app) · [Attack run](docs/security/attack-run-2026-12-15.md) · Demo video: _link added at submission_
 
 [![Release](https://img.shields.io/github/v/release/nikhil-pn/taillight)](https://github.com/nikhil-pn/taillight/releases/latest)
 [![Data by CoinGecko API](https://img.shields.io/badge/data-CoinGecko%20API-8dc63f)](https://www.coingecko.com/en/api)
-[![Solana](https://img.shields.io/badge/Solana-mainnet%20%2B%20devnet-9945FF)](https://explorer.solana.com/tx/Vze6pDX5YoD6qHSNYGM7dPbLxjKmRSva8iZL6heuuqNF4fokQ52C2XQ3oaisaCY6CMh94iW7x5V19R2PnF4Q5HF?cluster=devnet)
+[![Solana](https://img.shields.io/badge/Solana-devnet%20receipts%20%C2%B7%20mainnet%20data%20%2B%20Jupiter-9945FF)](https://explorer.solana.com/tx/Vze6pDX5YoD6qHSNYGM7dPbLxjKmRSva8iZL6heuuqNF4fokQ52C2XQ3oaisaCY6CMh94iW7x5V19R2PnF4Q5HF?cluster=devnet)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 </div>
@@ -38,8 +38,9 @@ Android 14 emulator, release APK v1.2.0, live CoinGecko and Jupiter data (15 Dec
 
 - **The trade lives on the lock screen.** One live notification, refreshed from the CoinGecko API every 30 seconds: price, profit or loss since entry, pool liquidity, and what a sale pays right now, quoted by Jupiter for your exact size.
 - **It rings when it matters.** Target, stop and "liquidity pulled" lines. The alarm keeps ringing until you answer it, says what happened out loud ("Stop hit. SKR is down 12 percent."), and offers **Sell all**, **Sell half** or **Snooze 5 min**.
+- **It sees a dump as it happens.** CoinGecko's trades for the pool give "biggest sell in the last 5 min: $4,000, 2.1% of the pool", and one wallet selling 2% or more of the pool rings its own alarm.
 - **It sees the stop coming.** "On this trend the stop is ~6 min away", from a straight-line fit over the last few updates.
-- **Selling is two taps, and only your wallet signs.** The phone asks Jupiter for the swap, Seeker Connect signs it, Jupiter lands it. Our server never sees or relays a swap. **Sell half** keeps the ride going with the rest.
+- **Selling takes one wallet signature, and only your wallet signs.** The phone asks Jupiter for the swap, Seeker Connect signs it, Jupiter lands it. Our server never sees or relays a swap. **Sell half** keeps the ride going with the rest.
 - **Every ride has receipts.** A start and an end receipt on Solana devnet, signed by your wallet, fees paid by us. The end receipt takes the entry price from the start receipt on chain, never from the phone.
 - **No wallet? Ride a real crash.** A token's real 49% fall on 14 Dec, played back from CoinGecko minute candles through the same lock-screen alarm, labelled REPLAY everywhere.
 
@@ -52,6 +53,7 @@ Built for the Long Tail hackathon (CoinGecko API x Superteam), **Seeker Mobile A
 | Android app (arm64-v8a + x86_64, release-signed) | [GitHub Releases](https://github.com/nikhil-pn/taillight/releases/latest) |
 | Server (live CoinGecko data, the key stays here) | [taillight-app.vercel.app/api/health](https://taillight-app.vercel.app/api/health) |
 | A real start receipt on devnet: 1000 SKR @ $0.008401 | [Vze6pDX5…Q5HF](https://explorer.solana.com/tx/Vze6pDX5YoD6qHSNYGM7dPbLxjKmRSva8iZL6heuuqNF4fokQ52C2XQ3oaisaCY6CMh94iW7x5V19R2PnF4Q5HF?cluster=devnet) |
+| The matching end receipt: entry $0.008429 read from the start receipt on chain, −0.20% | [4dB6aL76…V6Myz](https://explorer.solana.com/tx/4dB6aL76wCXwiS99rLKHCj6Hiwv5CawYUYsFgJEeDQd2uSQbAiWmC9E58rnCN62cRUduGHtY5njVYuR7AEyV6Myz?cluster=devnet) (start: [H4huQZxh…uXR](https://explorer.solana.com/tx/H4huQZxhMSUsBK9u5nuXfYWBkDQXyTAbkTcZUN7zj5UKFZGduXQcF9SQh65SZXCUXRfbK7NBngbCHV9b6yBnXuR?cluster=devnet)) |
 | Receipt fee payer (devnet) | [`HyFVtqiH…MqK9`](https://explorer.solana.com/address/HyFVtqiHhTN1EadzM1yEm2tYXcvcC8dvMoJpfe9MBqK9?cluster=devnet) |
 | The attack suite, run against all of the above | [docs/security/attack-run-2026-12-15.md](docs/security/attack-run-2026-12-15.md) |
 | Privacy and terms | [privacy](https://taillight-app.vercel.app/privacy.html) · [terms](https://taillight-app.vercel.app/terms.html) |
@@ -148,6 +150,7 @@ The data drives every screen and the lock-screen notification. All calls go thro
 | Token price, its pools, the deepest pool the ride watches | `/onchain/networks/solana/tokens/{mint}?include=top_pools` |
 | "Before you ride": GT score, mint/freeze authority, top-10 holder share, holders, honeypot flag | `/onchain/networks/solana/tokens/{mint}/info` |
 | Every 30 s on the lock screen: price, pool reserve (liquidity), buys and sells in the last 5 min | `/onchain/networks/solana/pools/{pool}` |
+| Biggest sell in the last 5 min (size and % of the pool) and the big-sell alarm | `/onchain/networks/solana/pools/{pool}/trades?trade_volume_in_usd_greater_than=100` |
 | Sparkline of the last 60 one-minute closes against your entry | `/onchain/networks/solana/pools/{pool}/ohlcv/minute` |
 | "Ride a token you hold": symbol, logo and USD value of each token in the wallet | `/onchain/networks/solana/tokens/multi/{mints}` |
 | "Ride a real crash": 46 recorded one-minute candles, 14 Dec 2026 14:30–15:15 UTC | `/onchain/networks/solana/pools/{pool}/ohlcv/minute` (recorded once, [`server/fixtures/replay-crash.json`](server/fixtures/replay-crash.json)) |
@@ -169,8 +172,8 @@ The data drives every screen and the lock-screen notification. All calls go thro
 
 [`modules/taillight-live`](modules/taillight-live) is a small Expo native module in Kotlin. Starting a ride starts an Android **foreground service** (`dataSync` type). It polls `/api/snapshot`, redraws one ongoing notification, and keeps running with the screen locked and the app closed until you end the ride or it times out after 6 hours.
 
-- **The ride card:** symbol and P/L in the title (it fits the collapsed lock-screen card), then price, "sell ≈ $X" from Jupiter and liquidity. Expanded: the trend line ("the stop is ~6 min away"), the Jupiter route, our CoinGecko estimate, liquidity change since start, buys and sells in 5 min, your lines, update time. Buttons: **Sell all**, **Sell half**, **End ride**.
-- **The alarm:** a separate red notification on its own high-importance channel, alarm sound, vibration, full-screen when Android allows it. It is marked insistent, so it keeps ringing until you act, and text-to-speech reads it out. Buttons: **Sell all**, **Sell half**, **Snooze 5 min** (it rings again in 5 minutes if the line is still crossed).
+- **The ride card:** symbol and P/L in the title (it fits the collapsed lock-screen card), then price, "sell ≈ $X" from Jupiter and liquidity. Expanded: the trend line ("the stop is ~6 min away"), the Jupiter route, our CoinGecko estimate, liquidity change since start, buys and sells in 5 min, the biggest sell in 5 min, your lines, update time. Buttons: **Sell all**, **Sell half**, **End ride**.
+- **The alarms:** target, stop, liquidity pulled, and a big sell (one wallet selling 2% of the pool or more, once per trade). Each is a separate red notification on its own high-importance channel, alarm sound, vibration, full-screen when Android allows it. It is marked insistent, so it keeps ringing until you act, and text-to-speech reads it out. Buttons: **Sell all**, **Sell half**, **Snooze 5 min** (it rings again in 5 minutes if the line is still crossed).
 - **Sell half** opens the exit screen at half size. After the swap, the service keeps the ride open with the tokens that are left.
 - A replay ride uses the same service with recorded candles, and its trend uses the candles' own times.
 
@@ -249,7 +252,7 @@ The suite exits non-zero if any attack works. Three of these were real bugs it f
 - `npm test` (app, Vitest: units, formatting) and `cd server && npm test` (ride math, token-account decoding, receipt checks).
 - [`server/scripts/attack.ts`](server/scripts/attack.ts): 18 attacks on the live server, devnet and the APK ([run log](docs/security/attack-run-2026-12-15.md)).
 - [`e2e/fakewallet.sh`](e2e/fakewallet.sh) drives the wallet flows against fakewallet on an emulator.
-- Checked by hand on an Android 14 emulator with fakewallet: connect, start receipt, lock-screen ride, alarm, Sell half / Sell all, Snooze, end receipt.
+- Checked by hand on an Android 14 emulator with fakewallet and the v1.2.0 release APK (15 Dec): connect; a start receipt and an end receipt that read the entry from it (links in [Live](#live)); the lock-screen card with Jupiter's price, the trend line and the biggest sell; the test alarm with Sell all, Sell half and Snooze; Snooze silencing it; Sell half opening a half-size Jupiter quote; the replay stop alarm on the lock screen.
 
 ## Repository
 
@@ -268,7 +271,8 @@ store/                  dApp Store listing, icon and banner
 
 ## Limits, honestly
 
-- The swap is real mainnet money, so it was tested up to the signature with a wallet that holds no tokens (Jupiter answers with the quote and "insufficient funds"). The demo does not spend funds.
+- **A signed mainnet sale has not been run yet.** It needs real tokens, so it is the owner's call. With an empty wallet, Jupiter returns the quote but no transaction, and the app stops there with "this wallet does not hold that many tokens", before the wallet is asked to sign. The order and execute calls follow Jupiter's Swap API V2 docs.
+- **Seeker Connect is authorized on devnet**, because the receipts are devnet transactions. The mainnet sale is signed in that same session. A wallet that checks the cluster before signing may warn. This was tested only with Solana Mobile's fakewallet on an emulator, not with a real wallet on a phone.
 - In a replay the pool's liquidity stays at its recorded value (CoinGecko has no per-minute reserve history), so the liquidity alarm is off there. The price path is real.
 - A notification refreshing every 30 s uses some battery; rides end on their own after 6 hours.
 - Not yet on the Solana dApp Store: the APK is on GitHub Releases, and the store listing is ready in [`store/`](store/).
