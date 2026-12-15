@@ -9,7 +9,7 @@
 Pick a Solana token, set a target, a stop and a "liquidity pulled" line, and lock your phone.<br />
 Taillight keeps the trade on the lock screen with live CoinGecko data, rings when a line is crossed, and sells through Jupiter with one signature from your wallet.
 
-**[Download the APK](https://github.com/nikhil-pn/taillight/releases/latest)** · [Site](https://taillight-app.vercel.app) · [Attack run](docs/security/attack-run-2026-12-15.md) · Demo video: _link added at submission_
+**[Download the APK](https://github.com/nikhil-pn/taillight/releases/latest)** · [Site](https://taillight-app.vercel.app) · [Attack run](docs/security/attack-run-2026-12-15-v1.2.0.md) · Demo video: _link added at submission_
 
 [![Release](https://img.shields.io/github/v/release/nikhil-pn/taillight)](https://github.com/nikhil-pn/taillight/releases/latest)
 [![Data by CoinGecko API](https://img.shields.io/badge/data-CoinGecko%20API-8dc63f)](https://www.coingecko.com/en/api)
