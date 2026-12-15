@@ -1,6 +1,7 @@
-// GET /api/snapshot?token=<mint>&pool=<pool>&size=<tokens>
+// GET /api/snapshot?token=<mint>&pool=<pool>&size=<tokens>[&quote=1]  (quote=1 adds a Jupiter sell quote)
 // What the lock-screen notification polls (from native Android code, every 30 s). One CoinGecko call, cached ~15 s.
 import { cg, HttpError } from '../lib/cg.js'
+import { exitOrder } from '../lib/jup.js'
 import { ATTRIBUTION, fail, json } from '../lib/http.js'
 import { exitEstimate, isAddress, poolSnapshot } from '../lib/ride.js'
 import { replayInfo, replaySnapshot } from '../lib/replay.js'
@@ -20,11 +21,22 @@ export async function GET(req: Request): Promise<Response> {
     const size = Number(q.get('size') ?? '0')
     if (!isAddress(token) || !isAddress(pool)) throw new HttpError(400, 'token and pool must be Solana addresses')
     if (!Number.isFinite(size) || size < 0) throw new HttpError(400, 'size must be a positive number of tokens')
-    const r = await cg(`/onchain/networks/solana/pools/${pool}`, {}, 15_000)
+    const wantQuote = q.get('quote') === '1' && size > 0
+    const [r, jup] = await Promise.all([
+      cg(`/onchain/networks/solana/pools/${pool}`, {}, 15_000),
+      // The real sell price for this exact size, so the lock screen and the alarm can say what a sale pays,
+      // not only our pool estimate. Never blocks the snapshot for more than 3.5 s; failure just leaves it out.
+      wantQuote
+        ? Promise.race([exitOrder(token, size).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 3_500))])
+        : Promise.resolve(null),
+    ])
     const s = poolSnapshot(r.body.data, token)
     const exit = exitEstimate(size, s.priceUsd, s.liquidityUsd)
     return json(
       {
+        jupiterOutUsd: jup?.outUsd ?? null,
+        jupiterRoute: jup?.route?.slice(0, 2).join(', ') || null,
+        jupiterImpactPct: jup ? Math.abs(jup.priceImpactPct) : null,
         token,
         pool,
         poolName: s.poolName,
