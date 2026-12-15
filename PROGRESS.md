@@ -36,6 +36,17 @@ Spec: `~/hackathons/coingecko-longtail-2026/research/IDEAS.md` (Taillight sectio
   `server/fixtures/replay-crash.json`), red full-screen-capable alarms with a Sell action, short lock-screen titles,
   `store/LISTING.md`. Release v1.1.0 published; tested on the emulator (replay alarm locked, SKR ride, Jupiter quote).
 
+- 15 Dec ~06:00–07:30 IST: **CoinGecko Demo key live** (`/api/health` → `data: demo`; key in `~/.config/pi/coingecko.env` + Vercel env),
+  **fee payer funded** (5 devnet SOL, faucet.solana.com via GitHub), **repo public**. **Attack suite** `server/scripts/attack.ts`
+  (18 attacks, live server + devnet + APK; wallets `~/.config/taillight/attack-wallets.json`, saved in vault Wallets): all refused,
+  log in `docs/security/`. It found and we fixed: exit receipt trusted the phone's entry price (now read from the start receipt on
+  devnet), whale wallet crashed holdings (72-byte slices + 8 MB stream cap → 413), `step=abc` crashed the replay; also rate limit on
+  receipts, stale-if-error CoinGecko cache, sell moved phone → Jupiter (server swap route removed), plain 409/400 receipt errors.
+- 15 Dec ~07:30 IST: **v1.2.0** from the competitor scan (`~/hackathons/coingecko-longtail-2026/research/C3-rank.md`): Jupiter quote
+  in the lock-screen card and the alarm (`/api/snapshot?quote=1`), **Sell all / Sell half** buttons (half keeps the ride open,
+  `TaillightLive.setSize`), alarm rings until answered (FLAG_INSISTENT) + **Snooze 5 min** + spoken line (TextToSpeech),
+  "on this trend the stop is ~N min away" line. README rewritten in the luckout.wtf format (Security section with the attack run).
+
 ## Build notes (read before building)
 - Non-interactive shells have node 18: `export PATH=~/.nvm/versions/node/v24.14.1/bin:$PATH`, and `./gradlew --stop` if a daemon
   was started with the old PATH (bundle step fails with `configs.toReversed is not a function`).
@@ -51,9 +62,5 @@ Spec: `~/hackathons/coingecko-longtail-2026/research/IDEAS.md` (Taillight sectio
 - Optional polish if time: live-ride title is truncated on the collapsed lock-screen card ("SKR $0.008561 ▲ +…").
 
 ## Blocked on the owner (in this order)
-- CoinGecko Demo API key → `vercel env add COINGECKO_DEMO_KEY production` then redeploy (until then the app shows recorded sample data).
-- Devnet SOL for the fee payer: RPC airdrop is closed ("faucet is closed on this cluster"); use https://faucet.solana.com (GitHub login) for
-  `HyFVtqiHhTN1EadzM1yEm2tYXcvcC8dvMoJpfe9MBqK9`. Until funded, receipts are signed by the wallet but cannot land (the app says so).
 - Voice-over for the video (script in `docs/VIDEO-SCRIPT.md`).
-- Make the repo public: `gh repo edit nikhil-pn/taillight --visibility public --accept-visibility-change-consequences`.
 - Submit on Superteam Earn (answers drafted in `docs/SUBMISSION.md`; confirm the X handle).
